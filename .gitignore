@@ -3,7 +3,9 @@ __pycache__/
 .venv/
 .env
 
+# Chặn toàn bộ trong out/ nhưng giữ khung out/ và out/artifacts/
 out/*
 !out/.gitkeep
-data/raw/*
-!data/raw/.gitkeep
+!out/artifacts/
+out/artifacts/*
+!out/artifacts/.gitkeep
