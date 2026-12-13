@@ -1,0 +1,49 @@
+﻿ten_bien,nhom,mo_ta,khi_thieu
+n_txn_90d,RFM,Số giao dịch DCB trong 90 ngày,0
+amt_90d,RFM,Tổng chi DCB 90 ngày (VNĐ),0
+avg_amt_90d,RFM,Giá trị trung bình mỗi giao dịch 90 ngày,—
+n_active_days_90d,RFM,Số ngày có giao dịch trong 90 ngày,0
+n_apps_90d,RFM,Số ứng dụng khác nhau đã chi tiền,0
+recency_d,RFM,Số ngày từ giao dịch gần nhất đến T0,—
+n_txn_30d,RFM,Số giao dịch 30 ngày gần nhất,0
+tenure_d,RFM,Thâm niên: số ngày từ giao dịch đầu tiên,—
+trend_30_90,RFM,Xu hướng: n_txn_30d ÷ (n_txn_90d/3); >1 là đang tăng,—
+night_share,Thời gian,Tỉ trọng giao dịch 22h–6h,—
+weekend_share,Thời gian,Tỉ trọng giao dịch T7–CN,—
+live_social_n_90d,Danh mục,Số giao dịch livestream/MXH,0
+other_game_n_90d,Danh mục,Số giao dịch game ngoài Garena,0
+digital_n_90d,Danh mục,Số giao dịch dịch vụ số,0
+g_n_90d,Garena,Số lần mua Garena 90 ngày,0
+g_amt_90d,Garena,Chi Garena 90 ngày,0
+g_n_30d,Garena,Số lần mua Garena 30 ngày,0
+g_amt_30d,Garena,Chi Garena 30 ngày,0
+g_recency_d,Garena,Số ngày từ lần mua Garena gần nhất,365
+g_n_all,Garena,Số lần mua Garena toàn lịch sử,0
+g_months_active,Garena,Số tháng có mua Garena,0
+g_gap_median,Garena,Chu kỳ mua lại trung vị (ngày),—
+g_days_since_vs_gap,Garena,g_recency_d ÷ g_gap_median; >1 là đã quá hạn mua lại,—
+g_evening_share,Garena,Tỉ trọng mua Garena 17h–21h,—
+g_share_amt_90d,Garena,Tỉ trọng chi Garena trong tổng chi 90 ngày,—
+ever_garena,Garena,1 nếu từng mua Garena,—
+ff_levelup_n,Vật phẩm,Số lần mua Level Up (Free Fire),0
+ff_diamond_n,Vật phẩm,Số lần mua kim cương,0
+ff_member_n,Vật phẩm,Số lần mua thẻ thành viên,0
+ff_airdrop_n,Vật phẩm,Số lần mua Airdrop,0
+fc_mobile_n,Vật phẩm,Số lần mua FC Mobile,0
+t888_n_txn,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_amt_total,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_avg_amt,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_tenure_d,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_days_since_last,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_months_active,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_txn_per_month,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_evening_share,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_night_share,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_weekend_share,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_ff_n,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_lq_n,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_garena_share,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_n_attempts,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_success_rate,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+t888_n_games,888,Đặc trưng hồ sơ 888 (2022–2024),NaN = không có lịch sử 888
+has_888,888,1 nếu có lịch sử 888,—

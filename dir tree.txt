@@ -1,0 +1,55 @@
+vigame-dss-models/
+├── config/
+│   ├── model_registry.yaml         # Danh mục siêu dữ liệu & định tuyến mô hình (Model Directory)
+│   └── campaign_params.yaml        # Tham số chiến dịch (quota=300000, delta=0.6, r_pay, khung S1-S5)
+│
+├── data/
+│   ├── raw/                        # Dữ liệu thô nặng (không đẩy lên Git)
+│   │   ├── DCB_REG.csv
+│   │   └── GAME_BUNDLE_ALL_DETAIL_ALL.csv
+│   └── processed/                  # Các tệp Parquet đặc trưng & bảng ánh xạ từ Trọng
+│       ├── dac_trung_train_2026-07-12.parquet
+│       ├── dac_trung_valid_2026-08-11.parquet
+│       ├── dac_trung_score_2026-09-10.parquet
+│       ├── ma_thue_bao.parquet
+│       └── tu_dien_dac_trung.csv
+│
+├── out/                            # Kho dữ liệu cục bộ & kết quả xuất ra (không đẩy lên Git)
+│   ├── dwh.duckdb                  # Kho dữ liệu DuckDB (khớp đường dẫn mặc định ../out/dwh.duckdb)
+│   ├── artifacts/                  # Trọng số mô hình (.pkl/.txt) & bộ hiệu chuẩn Isotonic
+│   └── xep_hang_trung.csv          # Tệp bảng xếp hạng chuẩn định dạng gửi Trọng
+│
+├── src/                            # Thư viện lõi (tên lớp/hàm tiếng Anh, comment tiếng Việt)
+│   ├── __init__.py
+│   ├── data/
+│   │   ├── vigame_data.py          # Module truy cập kho dùng chung của nhóm
+│   │   └── synthetic_dwh.py        # Bộ sinh bảng Staging & Fact phễu mô phỏng vào dwh.duckdb
+│   ├── models/                     # Kho Mô hình (Model Base - 7 nhóm mô hình)
+│   │   ├── hurdle_m1.py            # Two-Stage Hurdle: M1 Propensity (LightGBM) + Gamma Value
+│   │   ├── ctr_sto.py              # CTR Prediction (LightGBM / DeepFM) & STO (Fourier time)
+│   │   ├── uplift.py               # Uplift Modeling (T-Learner, X-Learner, Causal Forest)
+│   │   ├── funnel_dropoff.py       # Dự đoán rời bỏ phễu sau click + Isotonic Calibration
+│   │   └── bandits.py              # Học thích ứng chọn mẫu tin (Disjoint LinUCB, Thompson Sampling)
+│   ├── optimization/               # Bộ Thực thi, Tích hợp & Điều phối (Execution & Integration)
+│   │   ├── ev_engine.py            # Liên kết mô hình tính ma trận điểm kinh tế EV(i, t, s)
+│   │   └── quota_solver.py         # Tối ưu phân bổ quota (Greedy có suy giảm & MILP Branch-and-Cut)
+│   └── mbms/                       # Hệ Quản trị Vòng đời Mô hình (MBMS)
+│       ├── calibration.py          # Hiệu chuẩn xác suất (Isotonic Regression / Platt Scaling)
+│       ├── drift_monitor.py        # Giám sát trôi dạt PSI & KL Divergence
+│       └── metrics.py              # Toàn bộ công thức đánh giá Bảng 9.1 (AUUC, Qini, RIG, ECE, Gap%)
+│
+├── pipelines/                      # Các kịch bản chạy tuần tự từ đầu đến cuối
+│   ├── step0_build_dwh.py          # Khởi tạo dwh.duckdb & nạp dữ liệu phễu (thật hoặc mô phỏng)
+│   ├── step1_audit_funnel.py       # Kiểm tra log, tính CTR & r_pay thật trên TEMP_ID <= 1284
+│   ├── step2_train_models.py       # Huấn luyện & hiệu chuẩn tất cả các nhóm mô hình
+│   ├── step3_score_and_rank.py     # Chấm điểm tập score, tính EV, tối ưu quota -> xep_hang_trung.csv
+│   └── step4_evaluate_suite.py     # Xuất bảng tổng hợp chỉ số Bảng 9.1 & kiểm tra PSI cho slide
+│
+├── reports/
+│   ├── metrics_summary.csv         # Bảng số liệu tổng hợp toàn bộ mô hình đưa lên slide
+│   └── figures/                    # Biểu đồ Gain, Calibration curve, SHAP top features, Qini curve
+│
+├── docs/                           # Tài liệu đặc tả, từ điển dữ liệu & note bàn giao
+├── .gitignore                      # Loại trừ data/raw/, out/*.duckdb, out/*.parquet, __pycache__/
+├── requirements.txt                # duckdb, pandas, pyarrow, numpy, scipy, scikit-learn, lightgbm
+└── README.md                       # Hướng dẫn lệnh chạy nhanh 4 bước

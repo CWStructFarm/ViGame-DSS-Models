@@ -1,0 +1,101 @@
+{
+  "subsystem": "Model Management Subsystem - Nhom 3",
+  "models": [
+    {
+      "model_id": "M1_HURDLE",
+      "group": "Two-Stage Hurdle Model",
+      "algorithms": [
+        "LightGBM Binary Classifier + Isotonic",
+        "Gamma GLM"
+      ],
+      "metrics": [
+        "AUC-ROC",
+        "PR-AUC",
+        "Recall",
+        "Precision",
+        "F1",
+        "Brier Score",
+        "RMSE+",
+        "MAPE+",
+        "Gamma Deviance"
+      ],
+      "status": "READY"
+    },
+    {
+      "model_id": "M2_CTR_STO",
+      "group": "CTR Prediction & Send-Time Optimization",
+      "algorithms": [
+        "LightGBM Contextual Classifier",
+        "Cyclical Fourier STO"
+      ],
+      "metrics": [
+        "Binary Log-Loss",
+        "AUC-ROC",
+        "PR-AUC",
+        "RIG",
+        "Lift@5%",
+        "HitRate@k",
+        "MRR"
+      ],
+      "status": "READY_ON_DWH"
+    },
+    {
+      "model_id": "M3_UPLIFT",
+      "group": "Uplift Modeling",
+      "algorithms": [
+        "T-Learner",
+        "X-Learner"
+      ],
+      "metrics": [
+        "AUUC",
+        "Qini Coefficient (Q_coeff)",
+        "Uplift@20%"
+      ],
+      "status": "READY_ON_DWH"
+    },
+    {
+      "model_id": "M4_DROPOFF",
+      "group": "Funnel Drop-off Prediction",
+      "algorithms": [
+        "Calibrated LightGBM Drop-off Classifier"
+      ],
+      "metrics": [
+        "Recall",
+        "Precision",
+        "F1-Score",
+        "PR-AUC",
+        "ECE"
+      ],
+      "status": "READY_ON_DWH"
+    },
+    {
+      "model_id": "M5_CMAB",
+      "group": "Contextual Multi-Armed Bandits",
+      "algorithms": [
+        "Disjoint LinUCB",
+        "Contextual Thompson Sampling"
+      ],
+      "metrics": [
+        "Average Reward R(L)",
+        "Cumulative Regret",
+        "Exploration Rate"
+      ],
+      "status": "READY_ON_DWH"
+    },
+    {
+      "model_id": "M6_MILP",
+      "group": "Decision Optimization",
+      "algorithms": [
+        "MILP Branch-and-Cut (HiGHS/SciPy)",
+        "Decay Greedy"
+      ],
+      "metrics": [
+        "Optimality Gap%",
+        "Total EIV",
+        "UpliftLift_MILP",
+        "Solve Time"
+      ],
+      "status": "READY"
+    }
+  ]
+}
