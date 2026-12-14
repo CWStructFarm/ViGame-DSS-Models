@@ -1,100 +1,143 @@
 {
-  "subsystem": "Model Management Subsystem - Nhom 3",
+  "subsystem": "Model Management Subsystem (MBMS) - Vigame DSS Nhom 3",
+  "schema_version": "2.0",
+  "last_updated": null,
+  "global_health_status": "INITIALIZED",
   "models": [
     {
       "model_id": "M1_HURDLE",
       "group": "Two-Stage Hurdle Model",
+      "role": "Du doan xac suat mua M1 (30 ngay) va menh gia nap ky vong",
       "algorithms": [
-        "LightGBM Binary Classifier + Isotonic",
-        "Gamma GLM"
+        "LightGBM Binary Classifier + OOF Isotonic/Platt",
+        "Gamma GLM / LightGBM Gamma Regressor"
       ],
+      "calibration_method": "isotonic",
       "metrics": [
-        "AUC-ROC",
-        "PR-AUC",
-        "Recall",
-        "Precision",
-        "F1",
-        "Brier Score",
-        "RMSE+",
-        "MAPE+",
-        "Gamma Deviance"
+        "auc_roc",
+        "pr_auc",
+        "recall",
+        "precision",
+        "f1",
+        "brier",
+        "ece",
+        "max_decile_error",
+        "rmse_pos",
+        "mape_pos_pct",
+        "gamma_deviance"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "UNKNOWN",
       "status": "READY"
     },
     {
       "model_id": "M2_CTR_STO",
       "group": "CTR Prediction & Send-Time Optimization",
+      "role": "Du doan CTR theo cap (thue bao, mau tin, khung gio) va xep hang khung gio toi uu",
       "algorithms": [
-        "LightGBM Contextual Classifier",
-        "Cyclical Fourier STO"
+        "LightGBM Contextual Classifier + OOF Isotonic",
+        "Cyclical Fourier Time Harmonics (24h/12h)"
       ],
+      "calibration_method": "isotonic",
       "metrics": [
-        "Binary Log-Loss",
-        "AUC-ROC",
-        "PR-AUC",
-        "RIG",
-        "Lift@5%",
-        "HitRate@k",
-        "MRR"
+        "log_loss",
+        "auc_roc",
+        "pr_auc",
+        "rig",
+        "lift_5pct",
+        "ece",
+        "hit_rate_1",
+        "hit_rate_2",
+        "mrr",
+        "ndcg_3"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "UNKNOWN",
       "status": "READY_ON_DWH"
     },
     {
       "model_id": "M3_UPLIFT",
-      "group": "Uplift Modeling",
+      "group": "Causal Uplift Modeling",
+      "role": "Uoc luong tac dong gia tang thuc CATE(x) va loc nhom phan tac dung (Sleeping Dogs)",
       "algorithms": [
-        "T-Learner",
-        "X-Learner"
+        "T-Learner (LightGBM)",
+        "X-Learner (LightGBM)",
+        "DR-Learner (Doubly Robust)"
       ],
+      "calibration_method": "none",
       "metrics": [
-        "AUUC",
-        "Qini Coefficient (Q_coeff)",
-        "Uplift@20%"
+        "auuc",
+        "qini_coeff",
+        "uplift_20pct",
+        "sleeping_dog_rate"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "UNKNOWN",
       "status": "READY_ON_DWH"
     },
     {
       "model_id": "M4_DROPOFF",
       "group": "Funnel Drop-off Prediction",
+      "role": "Du doan xac suat roi bo sau click de ca nhan hoa ty le hoan tat thanh toan r_pay(i)",
       "algorithms": [
         "Calibrated LightGBM Drop-off Classifier"
       ],
+      "calibration_method": "isotonic",
       "metrics": [
-        "Recall",
-        "Precision",
-        "F1-Score",
-        "PR-AUC",
-        "ECE"
+        "auc_roc",
+        "pr_auc",
+        "recall",
+        "precision",
+        "f1",
+        "brier",
+        "ece"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "UNKNOWN",
       "status": "READY_ON_DWH"
     },
     {
       "model_id": "M5_CMAB",
       "group": "Contextual Multi-Armed Bandits",
+      "role": "Chon mau tin dong theo ngu canh can bang khai thac - kham pha",
       "algorithms": [
-        "Disjoint LinUCB",
+        "Disjoint LinUCB (Woodbury/Cholesky)",
         "Contextual Thompson Sampling"
       ],
+      "calibration_method": "none",
       "metrics": [
-        "Average Reward R(L)",
-        "Cumulative Regret",
-        "Exploration Rate"
+        "avg_reward",
+        "cum_regret",
+        "exploration_rate"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "UNKNOWN",
       "status": "READY_ON_DWH"
     },
     {
       "model_id": "M6_MILP",
-      "group": "Decision Optimization",
+      "group": "Decision Optimization & Quota Allocation",
+      "role": "Toi uu phan bo quota 300,000 SMS da luot va rang buoc cong suat khung gio",
       "algorithms": [
-        "MILP Branch-and-Cut (HiGHS/SciPy)",
-        "Decay Greedy"
+        "Block MILP Branch-and-Cut (HiGHS/SciPy)",
+        "Multi-Round Constrained Decay-Greedy"
       ],
+      "calibration_method": "none",
       "metrics": [
-        "Optimality Gap%",
-        "Total EIV",
-        "UpliftLift_MILP",
-        "Solve Time"
+        "z_milp",
+        "z_greedy",
+        "gap_pct",
+        "uplift_lift_milp_pct",
+        "solve_time_sec"
       ],
+      "baseline_metrics": {},
+      "latest_metrics": {},
+      "drift_status": "N/A",
       "status": "READY"
     }
   ]
