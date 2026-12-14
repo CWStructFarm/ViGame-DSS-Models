@@ -4,7 +4,6 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
-# Cac cot dinh danh va nhan muc tieu khong dua vao vector dac trung X
 NON_FEATURE_COLS = frozenset({
     "subscriber_key",
     "msisdn_hash",
@@ -24,7 +23,6 @@ NON_FEATURE_COLS = frozenset({
     "amount_vnd",
 })
 
-# Cac cot hanh vi cot loi phai co (hoac tu dong dien 0 neu ETL thieu)
 CORE_BEHAVIORAL_COLS = [
     "ever_garena",
     "g_n_90d",
@@ -51,16 +49,18 @@ SCORE_OUTPUT_COLS = [
     "score_date",
     "subscriber_key",
     "msisdn_hash",
+    "routing_branch",
     "p_buy_30d",
     "v_expected_vnd",
     "p_ctr_best",
     "r_pay_est",
     "uplift_cate",
     "uplift_segment",
+    "tau_conv_best",
     "best_template_code",
     "best_temp_id",
     "best_send_slot",
-    "ev_best_vnd",
+    "eiv_best_vnd",
 ]
 
 SEND_PLAN_OUTPUT_COLS = [
@@ -69,17 +69,18 @@ SEND_PLAN_OUTPUT_COLS = [
     "rank_order",
     "subscriber_key",
     "msisdn_hash",
+    "routing_branch",
+    "is_control_group",
     "temp_id",
     "template_code",
     "khung_gio",
     "send_round",
-    "ev",
+    "eiv",
 ]
 
 
 @dataclass
 class SchemaValidationReport:
-    """Ket qua kiem tra tinh hop le cua bang du lieu theo hop dong."""
     entity_name: str
     row_count: int
     missing_required: list[str]
@@ -92,7 +93,6 @@ class VigameDataContract:
 
     @staticmethod
     def infer_feature_columns(df: pd.DataFrame) -> list[str]:
-        """Tu dong trich xuat danh sach cot dac trung so tu bang snapshot thue bao."""
         feats = []
         for col in df.columns:
             if col in NON_FEATURE_COLS:
@@ -107,25 +107,21 @@ class VigameDataContract:
         df: pd.DataFrame,
         expected_feats: Iterable[str] | None = None,
     ) -> tuple[pd.DataFrame, SchemaValidationReport]:
-        """Chuan hoa bang dac trung thue bao, tu dong bo sung cot thieu de tranh vo pipeline."""
         out = df.copy()
         missing_req = [c for c in ["subscriber_key"] if c not in out.columns]
         auto_filled = []
 
-        # Dam bao cac cot hanh vi cot loi luon ton tai
         for col in CORE_BEHAVIORAL_COLS:
             if col not in out.columns:
                 out[col] = 0.0
                 auto_filled.append(col)
 
-        # Neu da co danh sach dac trung tu luc huan luyen, khoa chat thu tu va ten cot
         if expected_feats is not None:
             for col in expected_feats:
                 if col not in out.columns:
                     out[col] = 0.0
                     auto_filled.append(col)
 
-        # Ep kieu an toan cho cac cot so
         target_cols = list(expected_feats) if expected_feats is not None else cls.infer_feature_columns(out)
         for col in target_cols:
             if pd.api.types.is_bool_dtype(out[col]):
@@ -144,7 +140,6 @@ class VigameDataContract:
 
     @staticmethod
     def validate_funnel_events(df: pd.DataFrame) -> tuple[pd.DataFrame, SchemaValidationReport]:
-        """Kiem tra va chuan hoa bang log su kien pheu chien dich."""
         out = df.copy()
         missing_req = [c for c in FUNNEL_REQUIRED_COLS if c not in out.columns]
         auto_filled = []

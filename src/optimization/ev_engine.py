@@ -1,4 +1,4 @@
-"""Dong co lien ket toan bo 5 nhom mo hinh va tinh doanh thu ky vong EV(i, t, s)."""
+"""Dong co Tich hop Mo hinh (Model Integration): Model Routing & Tinh EIV(i, m, t)."""
 import numpy as np
 import pandas as pd
 from src.models.ctr_sto import SLOTS, TEMPLATES
@@ -23,6 +23,21 @@ def apply_denomination_rules(sc_df: pd.DataFrame) -> np.ndarray:
     ).astype(float)
 
 
+def classify_routing_branch(sc_df: pd.DataFrame) -> np.ndarray:
+    """Quy tac dinh tuyen mo hinh (Model Routing) cho tap du lieu DCB vs 888."""
+    ever_g = sc_df["ever_garena"].fillna(0).values > 0
+    g_n = sc_df["g_n_90d"].fillna(0).values > 0
+    has_888 = sc_df["has_888"].fillna(0).values > 0
+
+    is_dcb = ever_g | g_n
+    is_888_cold = (~is_dcb) & has_888
+    return np.where(
+        is_dcb,
+        "DCB_ACTIVE",
+        np.where(is_888_cold, "888_COLDSTART", "GENERAL_COLDSTART"),
+    )
+
+
 def compute_ev_m1_fallback(
     p_buy: np.ndarray,
     denom_vnd: np.ndarray,
@@ -30,20 +45,19 @@ def compute_ev_m1_fallback(
     eps: float = 0.002,
     mult: float = 1.21,
 ) -> np.ndarray:
-    """Cong thuc EV du phong khi chi co mo hinh M1."""
     return (theta * p_buy + eps * (1.0 - p_buy)) * denom_vnd * mult
 
 
-def compute_ev_calibrated(p_click: np.ndarray, r_pay: np.ndarray | float, denom_vnd: np.ndarray) -> np.ndarray:
-    """Cong thuc EV chuan hoa theo pheu: EV = p_click * r_pay * v(i)."""
-    return p_click * r_pay * denom_vnd
-
-
 class EVEngine:
-    """Bo dieu phoi suy luan hop nhat 5 nhom mo hinh thanh ma tran EV kinh te."""
+    """
+    Dong co Tich hop dau ra mo hinh (Model Integration Engine):
+    EIV(i, m, t) = tau_hat_conv(x_i, m, t) * v_hat(x_i)
+    """
 
     def __init__(self, campaign_cfg: dict):
         self.cfg = campaign_cfg
+        self.kc = campaign_cfg.get("knowledge_constraints", {})
+        self.rp = campaign_cfg.get("routing_policy", {})
 
     def score_candidates(
         self,
@@ -57,83 +71,107 @@ class EVEngine:
         r_pay_empirical: float = 0.25,
     ) -> tuple[pd.DataFrame, np.ndarray]:
         """
-        Cham diem toan dien tap ung vien:
-        Tra ve (bang chi tiet tung thue bao, ma tran EV theo 5 khung gio S1..S5).
+        Thuc hien Model Routing & Model Chaining de xuat ma tran EIV(i, m, t):
+        Tra ve (bang diem chi tiet tung thue bao, ma tran EIV kich thuoc N x |Slots|).
         """
         X = candidates_df[feature_cols]
         n = len(candidates_df)
 
-        # 1. Xac suat mua M1 & Menh gia nap ky vong (ket hop Gamma + Luat nghiep vu)
+        # 1. Dinh tuyen theo nguon du lieu DCB vs 888 (Slide 7)
+        routing_branch = classify_routing_branch(candidates_df)
+        is_888_cold = routing_branch == "888_COLDSTART"
+
+        # 2. Uoc luong xac suat mua M1 & Menh gia ky vong v_hat(x_i)
         p_buy = hurdle_model.predict_propensity(X, calibrated=True)
         v_gamma = hurdle_model.predict_expected_value(X)
         v_rule = apply_denomination_rules(candidates_df)
         alpha_v = float(self.cfg.get("value_blend_alpha", 0.5))
         v_expected = alpha_v * v_gamma + (1.0 - alpha_v) * v_rule
 
-        # 2. CTR & STO: Tim cap (template_code, send_slot) toi uu cho tung thue bao
+        # Voi nhanh 888_COLDSTART chua co lich su nap DCB, neo ve menh gia khoi diem V0
+        v0_888 = float(self.rp.get("coldstart_888_v0_vnd", 20_000.0))
+        v_expected = np.where(is_888_cold, 0.3 * v_expected + 0.7 * v0_888, v_expected)
+
+        # 3. Du doan CTR & STO tim cap (mau tin m*, khung gio t*)
         templates = self.cfg.get("templates", TEMPLATES)
-        slots = list(self.cfg.get("valid_slots", {}).keys()) or SLOTS
+        slots = list(self.kc.get("valid_slots", {}).keys()) or SLOTS
         sto_df = ctr_sto_model.recommend_best_policy(candidates_df, templates=templates, slots=slots)
 
-        # 3. Ca nhan hoa ty le hoan tat thanh toan sau click r_pay(i) tu mo hinh Drop-off
+        # 4. Ca nhan hoa ty le hoan tat thanh toan sau click r_pay(i) tu Drop-off Model
         if dropoff_model is not None:
             r_pay_ind = dropoff_model.predict_payment_conversion(X)
             r_pay_est = 0.6 * r_pay_ind + 0.4 * float(r_pay_empirical)
         else:
             r_pay_est = np.full(n, float(r_pay_empirical), dtype=float)
 
-        # 4. Tac dong nhan qua Uplift: Chan Sleeping Dogs & uu tien Persuadables
-        up_cfg = self.cfg.get("uplift_policy", {})
+        # 5. Uoc luong tac dong gia tang CATE tau_hat(x_i) va phan khuc Sleeping Dogs
+        min_cate = float(self.kc.get("min_cate_threshold", -0.0005))
+        q_persuade = float(self.kc.get("persuadable_quantile", 0.70))
+        exclude_sd = bool(self.kc.get("exclude_sleeping_dogs", True))
+
         if uplift_model is not None:
             tau_cate = uplift_model.predict_consensus_cate(X)
             segments = UpliftSuite.segment_subscribers(
                 tau_cate,
-                min_cate_threshold=float(up_cfg.get("min_cate_threshold", -0.0005)),
-                persuadable_quantile=float(up_cfg.get("persuadable_quantile", 0.70)),
-            )
-            uplift_mult = np.where(
-                segments == "Sleeping_Dog",
-                0.0 if up_cfg.get("enable_sleeping_dog_filter", True) else 0.25,
-                np.where(segments == "Persuadable", 1.15, 1.0),
+                min_cate_threshold=min_cate,
+                persuadable_quantile=q_persuade,
             )
         else:
-            tau_cate = np.zeros(n, dtype=float)
+            tau_cate = np.maximum(p_buy * 0.15, 0.0)
             segments = np.full(n, "Unsegmented", dtype=object)
-            uplift_mult = np.ones(n, dtype=float)
 
-        # 5. Thuong kham pha Contextual Bandits (LinUCB)
+        # 6. Thuong kham pha Contextual Bandits (LinUCB) - uu tien manh cho nhanh 888_COLDSTART
         bd_cfg = self.cfg.get("bandit_policy", {})
         if bandit_model is not None and bd_cfg.get("enable_ucb_bonus", True):
             temp_to_idx = {t: i for i, t in enumerate(templates)}
             arm_idx = sto_df["best_template_code"].map(temp_to_idx).fillna(0).astype(int).values
             ucb_bonus = bandit_model.compute_ucb_bonus(X.values, arm_idx)
-            effective_ctr = np.clip(sto_df["p_ctr_best"].values + 0.05 * ucb_bonus, 0.0, 1.0)
+            explore_weight = np.where(is_888_cold, 0.12, 0.04)
+            effective_ctr = np.clip(sto_df["p_ctr_best"].values + explore_weight * ucb_bonus, 1e-5, 1.0)
         else:
-            effective_ctr = sto_df["p_ctr_best"].values
+            effective_ctr = np.clip(sto_df["p_ctr_best"].values, 1e-5, 1.0)
 
-        # Tinh EV tot nhat va ma tran EV theo tung khung gio
-        ev_best = effective_ctr * r_pay_est * v_expected * uplift_mult
-        ev_slot_matrix = np.zeros((n, len(slots)), dtype=float)
+        # 7. Tinh tac dong gia tang chuyen doi tau_hat_conv(x_i, m, t) & EIV(i, m, t) (Slide 9)
+        prior_888 = float(self.rp.get("coldstart_888_prior_uplift", 0.012))
+        base_incremental = np.where(
+            is_888_cold,
+            np.maximum(tau_cate, prior_888),
+            np.maximum(tau_cate, 0.0),
+        )
+        # Ket hop tin hieu nhan qua (base_incremental) va hieu qua phan hoi pheu (effective_ctr * r_pay_est)
+        funnel_conv = effective_ctr * r_pay_est
+        tau_conv_best = 0.5 * base_incremental + 0.5 * funnel_conv
+
+        if exclude_sd:
+            tau_conv_best = np.where(segments == "Sleeping_Dog", 0.0, tau_conv_best)
+
+        eiv_best = tau_conv_best * v_expected
+
+        # Ma tran EIV theo tung khung gio S1..S5 phuc vu bo giai MILP
+        eiv_slot_matrix = np.zeros((n, len(slots)), dtype=float)
+        p_ctr_best_arr = np.maximum(sto_df["p_ctr_best"].values, 1e-5)
         for j, s_code in enumerate(slots):
-            p_slot = sto_df[f"p_ctr_{s_code}"].values
-            ev_slot_matrix[:, j] = p_slot * r_pay_est * v_expected * uplift_mult
+            slot_ratio = sto_df[f"p_ctr_{s_code}"].values / p_ctr_best_arr
+            tau_slot = tau_conv_best * slot_ratio
+            eiv_slot_matrix[:, j] = tau_slot * v_expected
 
-        # Map template_code -> temp_id dai dien (1201..1209)
         temp_num = sto_df["best_template_code"].str.replace("T", "", regex=False).astype(int)
         best_temp_id = 1200 + temp_num
 
         scored = pd.DataFrame({
             "subscriber_key": candidates_df["subscriber_key"].values,
             "msisdn_hash": candidates_df["msisdn_hash"].values,
+            "routing_branch": routing_branch,
             "p_buy_30d": p_buy,
             "v_expected_vnd": np.round(v_expected, 2),
             "p_ctr_best": sto_df["p_ctr_best"].values,
             "r_pay_est": r_pay_est,
             "uplift_cate": tau_cate,
             "uplift_segment": segments,
+            "tau_conv_best": np.round(tau_conv_best, 6),
             "best_template_code": sto_df["best_template_code"].values,
             "best_temp_id": best_temp_id.values,
             "best_send_slot": sto_df["best_send_slot"].values,
-            "ev_best_vnd": np.round(ev_best, 2),
+            "eiv_best_vnd": np.round(eiv_best, 2),
         })
-        return scored, ev_slot_matrix
+        return scored, eiv_slot_matrix

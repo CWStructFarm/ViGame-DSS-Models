@@ -1,7 +1,23 @@
+# Môi trường ảo & biến môi trường cục bộ
+.venv/
+venv/
+.env
+.env.*
+
+# Bộ nhớ đệm Python & IDE
 __pycache__/
 *.py[cod]
-.venv/
-.env
+*$py.class
+.pytest_cache/
+.vscode/
+.idea/
+
+# Chặn dữ liệu thô & đặc trưng nặng nhưng giữ khung thư mục data/
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/tu_dien_dac_trung.csv
 
 # Chặn toàn bộ trong out/ nhưng giữ khung out/ và out/artifacts/
 out/*
@@ -9,3 +25,10 @@ out/*
 !out/artifacts/
 out/artifacts/*
 !out/artifacts/.gitkeep
+
+# Chặn tệp báo cáo/biểu đồ sinh tự động nhưng giữ khung reports/
+reports/*
+!reports/.gitkeep
+!reports/figures/
+reports/figures/*
+!reports/figures/.gitkeep

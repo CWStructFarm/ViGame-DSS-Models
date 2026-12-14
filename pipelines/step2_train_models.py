@@ -4,7 +4,6 @@ import json
 import pickle
 import sys
 from pathlib import Path
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -20,9 +19,10 @@ from src.models.uplift import UpliftSuite
 
 def main():
     cfg = json.loads(Path("config/campaign_params.json").read_text(encoding="utf-8"))
+    ob_version = str(cfg.get("mbms_lifecycle", {}).get("garena_ob_version", "OB46"))
     run_id = datetime.now(timezone.utc).astimezone().strftime("TRAIN_%Y%m%d_%H%M%S")
 
-    print(f"1. Nap va chuan hoa du lieu theo Data Contract (Run ID: {run_id})...")
+    print(f"1. Nap va chuan hoa du lieu theo Data Contract (Run: {run_id} | OB: {ob_version})...")
     tr_raw = load_parquet_or_table(f"dac_trung_train_{cfg['t_train']}.parquet")
     va_raw = load_parquet_or_table(f"dac_trung_valid_{cfg['t_valid']}.parquet")
 
@@ -38,15 +38,13 @@ def main():
     if not rep_fn.is_valid:
         raise ValueError(f"Bang fact_campaign_funnel thieu cot bat buoc: {rep_fn.missing_required}")
 
-    print(f"   -> So dac trung chuan hoa: {len(feats)} | Ban ghi pheu DWH: {len(funnel):,}")
-
-    print("2. Huan luyen Nhom 1: Two-Stage Hurdle Model (M1 OOF Calibrated + Gamma Value)...")
+    print("2. Huan luyen Two-Stage Hurdle Model (M1 OOF Calibrated + Gamma Value)...")
     hurdle = TwoStageHurdleModel(calibration_method="isotonic", stage2_backend="gamma_glm")
     hurdle.fit_stage1(tr[feats], tr["label_buy_garena_30d"].values, use_oof_calibration=True)
     paid_df = funnel[funnel["paid"] == 1].merge(feats_latest, on="subscriber_key", how="inner")
     hurdle.fit_stage2_value(paid_df[feats], paid_df["amount_vnd"].values)
 
-    print("3. Huan luyen Nhom 2 & 3: CTR Prediction (Calibrated) & Fourier STO...")
+    print("3. Huan luyen CTR Prediction (Calibrated) & Fourier STO...")
     sent_df = funnel[funnel["is_control_group"] == 0].merge(feats_latest, on="subscriber_key", how="inner")
     sent_df = sent_df.sort_values("sent_ts").reset_index(drop=True)
     sp = int(len(sent_df) * 0.8)
@@ -57,7 +55,7 @@ def main():
         sent_df["clicked"].values[sp:],
     )
 
-    print("4. Huan luyen Nhom 4: Causal Uplift Suite (T-Learner, X-Learner, DR-Learner)...")
+    print("4. Huan luyen Causal Uplift Suite (T-Learner, X-Learner, DR-Learner)...")
     up_df = funnel.merge(feats_latest, on="subscriber_key", how="inner")
     sp_u = int(len(up_df) * 0.8)
     uplift = UpliftSuite().fit(
@@ -66,7 +64,7 @@ def main():
         up_df["paid"].values[:sp_u],
     )
 
-    print("5. Huan luyen Nhom 5: Funnel Drop-off Prediction (OOF Calibrated)...")
+    print("5. Huan luyen Funnel Drop-off Prediction (OOF Calibrated)...")
     clickers = sent_df[sent_df["clicked"] == 1].copy()
     clickers["dropped"] = (1 - clickers["paid"]).astype(int)
     sp_f = int(len(clickers) * 0.8)
@@ -75,7 +73,7 @@ def main():
         clickers["dropped"].values[:sp_f],
     )
 
-    print("6. Cap nhat ma tran ngu canh Nhom 6: Contextual Multi-Armed Bandits (LinUCB)...")
+    print("6. Khoi tao & cap nhat Contextual Multi-Armed Bandits (LinUCB)...")
     templates = cfg.get("templates", TEMPLATES)
     bd_cfg = cfg.get("bandit_policy", {})
     bandit = ContextualBanditSimulator(
@@ -91,13 +89,12 @@ def main():
         sent_df.loc[valid_arms, "clicked"].values.astype(float),
     )
 
-    # Luu trong so mo hinh va metadata phien ban
     art_dir = Path("out/artifacts")
     art_dir.mkdir(parents=True, exist_ok=True)
     bundle = {
         "run_id": run_id,
         "trained_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
-        "campaign_version": cfg.get("version", "2.0.0"),
+        "ob_version": ob_version,
         "feats": feats,
         "hurdle": hurdle,
         "ctr_sto": ctr_sto,
@@ -108,19 +105,14 @@ def main():
     with open(art_dir / "trained_models.pkl", "wb") as f:
         pickle.dump(bundle, f)
 
-    # Xuat top dac trung quan trong & cap nhat trang thai MBMS Registry
     Path("reports").mkdir(parents=True, exist_ok=True)
-    fi_df = hurdle.get_feature_importance(top_k=20)
-    fi_df.to_csv("reports/feature_importance.csv", index=False, encoding="utf-8")
+    hurdle.get_feature_importance(top_k=20).to_csv("reports/feature_importance.csv", index=False, encoding="utf-8")
 
     reg = ModelRegistryManager("config/model_registry.json")
-    for mid in ["M1_HURDLE", "M2_CTR_STO", "M3_UPLIFT", "M4_DROPOFF", "M5_CMAB", "M6_MILP"]:
-        entry = reg.get_model_entry(mid)
-        entry["status"] = "TRAINED_PENDING_AUDIT"
+    reg.record_training_run(run_id=run_id, ob_version=ob_version, feats_count=len(feats))
     reg.save("reports/mbms_audit.json")
     write(reg.to_log_dataframe(run_id), "model_log", mode="append")
-
-    print(f"-> Da dong goi toan bo 5 nhom mo hinh tai out/artifacts/trained_models.pkl (Run: {run_id})")
+    print(f"-> Da luu mo hinh tai out/artifacts/trained_models.pkl (OB={ob_version})")
 
 
 if __name__ == "__main__":

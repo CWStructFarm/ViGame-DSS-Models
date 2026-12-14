@@ -1,4 +1,4 @@
-"""Bo quan tri vong doi, phien ban va trang thai suc khoe mo hinh (Model Registry Manager)."""
+"""Bo quan tri vong doi, phien ban va tu dong kich hoat tai huan luyen (MBMS Registry)."""
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -23,6 +23,29 @@ class ModelRegistryManager:
         self.data.setdefault("models", []).append(entry)
         return entry
 
+    def record_training_run(self, run_id: str, ob_version: str, feats_count: int) -> None:
+        """Ghi nhan moc phien ban OB Update sau khi huan luyen xong."""
+        self.data["last_train_run_id"] = run_id
+        self.data["last_trained_ob_version"] = ob_version
+        self.data["feature_count"] = int(feats_count)
+        for m in self.data.get("models", []):
+            m["status"] = "TRAINED_PENDING_AUDIT"
+
+    def check_retrain_trigger(self, campaign_cfg: dict) -> tuple[bool, list[str]]:
+        """Kiem tra dieu kien tu dong tai huan luyen: Model/Concept Drift hoac Garena OB Update."""
+        reasons = []
+        lc = campaign_cfg.get("mbms_lifecycle", {})
+        curr_ob = str(lc.get("garena_ob_version", ""))
+        trained_ob = str(self.data.get("last_trained_ob_version") or "")
+
+        if lc.get("auto_retrain_on_ob_update", True) and curr_ob and trained_ob and curr_ob != trained_ob:
+            reasons.append(f"Garena phat hanh ban cap nhat moi ({trained_ob} -> {curr_ob})")
+
+        if self.data.get("global_health_status") == "RETRAIN_REQUIRED":
+            reasons.append("MBMS phat hien Model/Concept Drift vuot nguong cho phep")
+
+        return len(reasons) > 0, reasons
+
     def update_model_metrics(
         self,
         model_id: str,
@@ -30,7 +53,6 @@ class ModelRegistryManager:
         drift_health: dict | None = None,
         set_as_baseline: bool = False,
     ) -> dict:
-        """Cap nhat chi so danh gia moi nhat va tu dong danh gia trang thai vong doi."""
         entry = self.get_model_entry(model_id)
         clean_metrics = {k: round(float(v), 6) for k, v in metrics.items() if isinstance(v, (int, float))}
         entry["latest_metrics"] = clean_metrics
@@ -52,7 +74,6 @@ class ModelRegistryManager:
         return entry
 
     def save(self, audit_out_path: str = "reports/mbms_audit.json") -> Path:
-        """Luu trang thai registry va xuat tep kiem dinh JSON."""
         now_iso = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
         self.data["last_updated"] = now_iso
 
@@ -73,13 +94,13 @@ class ModelRegistryManager:
         return audit_file
 
     def to_log_dataframe(self, run_id: str) -> pd.DataFrame:
-        """Chuyen doi trang thai toan bo mo hinh thanh bang log luu vao kho DWH."""
         rows = []
         ts = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S")
         for m in self.data.get("models", []):
             rows.append({
                 "run_id": run_id,
                 "logged_at": ts,
+                "ob_version": self.data.get("last_trained_ob_version", ""),
                 "model_id": m.get("model_id"),
                 "model_group": m.get("group", ""),
                 "status": m.get("status", ""),

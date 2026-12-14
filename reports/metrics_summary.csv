@@ -1,8 +1,8 @@
-model_group,summary
-1. Two-Stage Hurdle (M1 + Gamma),"AUC=0.8485 | PR-AUC=0.4694 | F1=0.493 | Brier=0.0944 | RMSE+=29,784d | MAPE+=39.54%"
-2. CTR Prediction & STO,AUC=0.6848 | PR-AUC=0.0246 | LogLoss=0.05992 | RIG=0.0402 | HitRate@1=58.07% | MRR=0.7127
-3. Uplift (T-Learner / X-Learner),"T-Learner: AUUC=0.00245, Qini=0.3984 | X-Learner: AUUC=0.00214, Qini=0.2200"
-4. Funnel Drop-off Prediction,Recall=0.692 | Precision=0.669 | F1=0.680 | PR-AUC=0.6809 | ECE=0.0387
-5. Contextual Bandits (LinUCB),AvgReward=1.140% | CumRegret=27.44 | ExpRate=24.31%
-6. Decision Optimization (MILP),"Gap%=0.000% | EIV=112,214d | UpliftLift_MILP=+0.51% vs Greedy | Time=0.31s"
-7. MBMS Drift Monitoring,PSI=0.0024 (STABLE) | KL_Divergence=0.0012
+model_id,model_group,summary
+M1_HURDLE,1. Two-Stage Hurdle (M1 + Gamma),"AUC=0.8492 | PR-AUC=0.4773 | F1=0.494 | ECE=0.0060 | RMSE+=29,784d | MAPE+=39.54%"
+M2_CTR_STO,2. CTR Prediction & STO,AUC=0.6870 | LogLoss=0.05979 | RIG=0.0423 | HitRate@1=72.05% | MRR=0.8110 | NDCG@3=0.8110
+M3_UPLIFT,3. Uplift (T / X / DR-Learner),"T: Qini=0.3422 | X: Qini=0.1913 | DR: AUUC=0.00215, Qini=0.2276, SleepDog=5.7%"
+M4_DROPOFF,4. Funnel Drop-off Prediction,AUC=0.5577 | Recall=0.394 | Precision=0.704 | F1=0.505 | ECE=0.0360
+M5_CMAB,5. Contextual Bandits (LinUCB / TS),"LinUCB: Reward=1.158%, Regret=27.0, Exp=24.3% | TS: Reward=1.126%, Regret=30.2"
+M6_MILP,6. Decision Optimization (MILP),"Gap%=0.000% | EIV=200,626d | UpliftLift_MILP=+0.70% vs Greedy | Time=0.55s"
+MBMS_HEALTH,7. MBMS Drift & Health Governance,Status=WARNING_DRIFT | ScorePSI=0.0045 | MaxFeatPSI=0.4499 (tenure_d) | DriftedFeats=1
