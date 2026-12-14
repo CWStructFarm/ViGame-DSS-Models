@@ -133,3 +133,34 @@ Khi triển khai hệ thống ETL và kho dữ liệu vật lý thật, chỉ c�
    * **Tệp `out/xep_hang_trung.csv`:** Phương án xếp hạng dự phòng chỉ sử dụng mô hình M1 Propensity.
    * **Bảng DWH `fact_model_registry_log` & `fact_drift_report`:** Nhật ký kiểm toán chỉ số Bảng 9.1, biến động PSI từng đặc trưng (`reports/feature_drift.csv`) và biểu đồ kiểm định (`reports/figures/dss_model_overview.png`).
 ````[cite: 80, 81, 92, 94, 95, 96, 97, 98, 99, 100]
+---
+
+## 6. Phân hệ dữ liệu & phân hệ tri thức (Trọng)
+
+Các thư mục dưới đây dùng chung `src/data/vigame_data.py` và **chạy từ thư mục gốc kho**, cùng kho `out/dwh.duckdb`.
+
+| Thư mục | Tệp | Chức năng |
+| :--- | :--- | :--- |
+| `etl/` | `01_etl_dwh.py` | ETL DCB_REG → kho Kimball (7 fact × 8 dim) `out/dwh.duckdb` |
+| | `gom_888.py` | Nạp giao dịch nguồn 888 (FF, LQ) vào `src_888` |
+| | `dac_trung.py` | Bảng đặc trưng 3 mốc T0 (48 biến) → `data/processed/` (`--export`), so sánh có/không 888 (`--ablation`) |
+| | `mo_phong_chien_dich.py` | Sinh 5 chiến dịch **mô phỏng** (`campaign_key` 9001–9099) để chạy thử; `--xoa` để gỡ khi có dữ liệu thật |
+| `knowledge/` | `knowledge_base.json` | Cơ sở tri thức 30 luật IF–THEN (nhóm R, T, D, C, V, E) |
+| | `ap_luat_tap_ban.py` | **Bước 5:** áp luật lên xếp hạng của phân hệ mô hình → `fact_send_plan` (version 2), `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
+| `ui_export/` | `xuat_cho_giao_dien.py` | **Bước 6:** đóng gói kho thu gọn + view cho phân hệ giao diện → `out/GiaoDien/` |
+| `notebooks/` | `ChayMoHinh_DeXuat_TapBan.ipynb` | Notebook M1 + luật (phiên bản 1, đối chiếu) |
+
+Thứ tự chạy đầy đủ (dữ liệu thô đặt ở `data/raw/`, không đẩy lên Git):
+
+```bash
+python etl/01_etl_dwh.py data/raw/<tệp DCB_REG>.csv.gz
+python etl/gom_888.py data/raw/<tệp GAME_BUNDLE>.csv.gz
+python etl/dac_trung.py --export
+python run_all.py --skip-dwh                         # Bước 2–4 của phân hệ mô hình (KHÔNG chạy Bước 0 trên kho thật)
+python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv
+python ui_export/xuat_cho_giao_dien.py
+```
+
+> **Chưa khớp:** Bước 2–4 đang đọc `fact_campaign_funnel` theo lược đồ của `synthetic_dwh.py` (`clicked`, `paid`, `template_code`, `send_slot`, `sent_ts`, `amount_vnd`), còn kho thật dùng lược đồ thiết kế (`sms_sent_ts`, `first_click_ts`, `payment_success_ts`, `order_amount_vnd`). Cần thống nhất một lược đồ (hoặc thêm bước chuyển đổi trong `data_contract.py`) trước khi chạy `run_all.py` trên kho thật.
+
+`ap_luat_tap_ban.py` nhận `temp_id` dạng 1201–1209, `T01`–`T09` hoặc mã đầy đủ (`T01_FF_LEVELUP`); để trống thì luật C, T tự điền mẫu tin và khung giờ.

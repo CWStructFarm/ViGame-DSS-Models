@@ -9,3 +9,7 @@ out/*
 !out/artifacts/
 out/artifacts/*
 !out/artifacts/.gitkeep
+# Dữ liệu thô và đầu ra tạm của phân hệ dữ liệu (không đẩy lên Git)
+data/raw/*
+!data/raw/.gitkeep
+*.csv.gz

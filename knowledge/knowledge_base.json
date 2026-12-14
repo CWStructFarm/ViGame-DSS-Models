@@ -1,0 +1,523 @@
+{
+ "meta": {
+  "name": "Vigame SMS DSS – Cơ sở tri thức",
+  "version": "1.0.0",
+  "valid_from": "2026-09-11",
+  "owner": "Nhóm vận hành Vigame (nội dung) / Nhóm dữ liệu (kỹ thuật)",
+  "representation": "Luật sản xuất IF–THEN; điều kiện là hội (AND) các mệnh đề {fact, op, value}; suy diễn tiến (forward chaining), giải quyết xung đột theo priority (nhỏ hơn = ưu tiên hơn) và quy tắc 'luật đầu tiên khớp trong nhóm loại trừ'."
+ },
+ "groups": {
+  "R": {
+   "name": "Ràng buộc pháp lý – nghiệp vụ (cứng)",
+   "mode": "all"
+  },
+  "T": {
+   "name": "Luật khung giờ gửi",
+   "mode": "first"
+  },
+  "D": {
+   "name": "Luật ngày gửi lượt 1",
+   "mode": "first"
+  },
+  "C": {
+   "name": "Luật chọn mẫu tin",
+   "mode": "first"
+  },
+  "V": {
+   "name": "Luật chọn mệnh giá",
+   "mode": "first"
+  },
+  "E": {
+   "name": "Luật sự kiện, mùa vụ",
+   "mode": "all"
+  }
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "group": "R",
+   "priority": 1,
+   "if": [
+    [
+     "opted_out",
+     "==",
+     true
+    ]
+   ],
+   "then": {
+    "eligible": false,
+    "block_reason": "R1 – thuê bao đã đăng ký chặn tin quảng cáo"
+   },
+   "source": "Quy định nhà mạng"
+  },
+  {
+   "id": "R5",
+   "group": "R",
+   "priority": 2,
+   "if": [
+    [
+     "days_since_last_vigame_sms",
+     "<",
+     7
+    ]
+   ],
+   "then": {
+    "eligible": false,
+    "block_reason": "R5 – đã nhận tin Vigame trong 7 ngày"
+   },
+   "source": "Quy định truyền thông nội bộ"
+  },
+  {
+   "id": "R6",
+   "group": "R",
+   "priority": 3,
+   "if": [
+    [
+     "promo_sms_today_all_services",
+     ">=",
+     3
+    ]
+   ],
+   "then": {
+    "eligible": false,
+    "block_reason": "R6 – đã đủ 3 tin quảng cáo trong ngày"
+   },
+   "source": "Quy định truyền thông nội bộ"
+  },
+  {
+   "id": "R3",
+   "group": "R",
+   "priority": 4,
+   "if": [
+    [
+     "hours_since_same_template",
+     "<",
+     72
+    ]
+   ],
+   "then": {
+    "must_rotate_template": true
+   },
+   "source": "Quy định truyền thông nội bộ"
+  },
+  {
+   "id": "T1",
+   "group": "T",
+   "priority": 10,
+   "if": [
+    [
+     "pref_hour",
+     ">=",
+     9
+    ],
+    [
+     "pref_hour",
+     "<",
+     11
+    ]
+   ],
+   "then": {
+    "send_slot": "S1 08:00–09:59"
+   },
+   "source": "EDA: gửi trước giờ mua quen thuộc ~1 giờ"
+  },
+  {
+   "id": "T2",
+   "group": "T",
+   "priority": 11,
+   "if": [
+    [
+     "pref_hour",
+     ">=",
+     11
+    ],
+    [
+     "pref_hour",
+     "<",
+     14
+    ]
+   ],
+   "then": {
+    "send_slot": "S2 10:00–11:29"
+   },
+   "source": "EDA: đỉnh 11–12h; 11h30–13h30 cấm gửi (R2)"
+  },
+  {
+   "id": "T3",
+   "group": "T",
+   "priority": 12,
+   "if": [
+    [
+     "pref_hour",
+     ">=",
+     14
+    ],
+    [
+     "pref_hour",
+     "<",
+     18
+    ]
+   ],
+   "then": {
+    "send_slot": "S3 13:30–16:59"
+   },
+   "source": "EDA"
+  },
+  {
+   "id": "T4",
+   "group": "T",
+   "priority": 13,
+   "if": [
+    [
+     "pref_hour",
+     ">=",
+     18
+    ],
+    [
+     "pref_hour",
+     "<",
+     20
+    ]
+   ],
+   "then": {
+    "send_slot": "S4 17:00–19:29"
+   },
+   "source": "EDA: đỉnh 18–20h"
+  },
+  {
+   "id": "T5",
+   "group": "T",
+   "priority": 14,
+   "if": [
+    [
+     "pref_hour",
+     ">=",
+     20
+    ]
+   ],
+   "then": {
+    "send_slot": "S5 19:30–21:29"
+   },
+   "source": "EDA: mua tối, khuya → gửi khung tối"
+  },
+  {
+   "id": "T6",
+   "group": "T",
+   "priority": 15,
+   "if": [
+    [
+     "pref_hour",
+     "<",
+     4
+    ]
+   ],
+   "then": {
+    "send_slot": "S5 19:30–21:29"
+   },
+   "source": "Mua sau nửa đêm → gửi tối hôm trước"
+  },
+  {
+   "id": "T7",
+   "group": "T",
+   "priority": 16,
+   "if": [
+    [
+     "pref_hour",
+     "<",
+     9
+    ]
+   ],
+   "then": {
+    "send_slot": "S1 08:00–09:59"
+   },
+   "source": "Mua sáng sớm → gửi đầu khung sáng"
+  },
+  {
+   "id": "D1",
+   "group": "D",
+   "priority": 20,
+   "if": [
+    [
+     "expected_next_buy_in_week1",
+     "==",
+     true
+    ]
+   ],
+   "then": {
+    "date_rule": "Theo chu kỳ mua lại"
+   },
+   "source": "EDA: chu kỳ mua lại trung vị 9 ngày"
+  },
+  {
+   "id": "D2",
+   "group": "D",
+   "priority": 21,
+   "if": [],
+   "then": {
+    "date_rule": "Theo thứ ưa thích"
+   },
+   "source": "EDA: T6–CN nhiều hơn khoảng 15% giao dịch Garena/ngày"
+  },
+  {
+   "id": "C9",
+   "group": "C",
+   "priority": 30,
+   "if": [
+    [
+     "ever_garena",
+     "==",
+     0
+    ]
+   ],
+   "then": {
+    "template": "T09_KHACH_MOI"
+   },
+   "source": "Khách chưa từng mua Garena"
+  },
+  {
+   "id": "C6",
+   "group": "C",
+   "priority": 31,
+   "if": [
+    [
+     "game",
+     "==",
+     "FC Mobile"
+    ]
+   ],
+   "then": {
+    "template": "T06_FCMOBILE"
+   },
+   "source": "Game mua nhiều nhất"
+  },
+  {
+   "id": "C7",
+   "group": "C",
+   "priority": 32,
+   "if": [
+    [
+     "game",
+     "==",
+     "Delta Force"
+    ]
+   ],
+   "then": {
+    "template": "T07_DELTAFORCE"
+   },
+   "source": "Game mua nhiều nhất"
+  },
+  {
+   "id": "C8",
+   "group": "C",
+   "priority": 33,
+   "if": [
+    [
+     "game",
+     "==",
+     "FC Online"
+    ]
+   ],
+   "then": {
+    "template": "T08_FCONLINE"
+   },
+   "source": "Game mua nhiều nhất"
+  },
+  {
+   "id": "C1",
+   "group": "C",
+   "priority": 34,
+   "if": [
+    [
+     "fav_item",
+     "==",
+     "Level Up"
+    ]
+   ],
+   "then": {
+    "template": "T01_FF_LEVELUP"
+   },
+   "source": "Vật phẩm Free Fire mua nhiều nhất"
+  },
+  {
+   "id": "C2",
+   "group": "C",
+   "priority": 35,
+   "if": [
+    [
+     "fav_item",
+     "==",
+     "Kim cương"
+    ]
+   ],
+   "then": {
+    "template": "T02_FF_KIMCUONG"
+   },
+   "source": "Vật phẩm Free Fire mua nhiều nhất"
+  },
+  {
+   "id": "C3",
+   "group": "C",
+   "priority": 36,
+   "if": [
+    [
+     "fav_item",
+     "==",
+     "Thẻ thành viên"
+    ]
+   ],
+   "then": {
+    "template": "T03_FF_THANHVIEN"
+   },
+   "source": "Vật phẩm Free Fire mua nhiều nhất"
+  },
+  {
+   "id": "C4",
+   "group": "C",
+   "priority": 37,
+   "if": [
+    [
+     "fav_item",
+     "==",
+     "Airdrop"
+    ]
+   ],
+   "then": {
+    "template": "T04_FF_AIRDROP"
+   },
+   "source": "Vật phẩm Free Fire mua nhiều nhất"
+  },
+  {
+   "id": "C5",
+   "group": "C",
+   "priority": 38,
+   "if": [],
+   "then": {
+    "template": "T05_FF_CHUNG"
+   },
+   "source": "Mặc định Free Fire"
+  },
+  {
+   "id": "V0",
+   "group": "V",
+   "priority": 40,
+   "if": [
+    [
+     "ever_garena",
+     "==",
+     0
+    ]
+   ],
+   "then": {
+    "denom": 20000
+   },
+   "source": "Khách mới: mệnh giá phổ biến"
+  },
+  {
+   "id": "V1",
+   "group": "V",
+   "priority": 41,
+   "if": [
+    [
+     "monthly_g_spend",
+     "<=",
+     11111.11
+    ]
+   ],
+   "then": {
+    "denom": 10000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "V2",
+   "group": "V",
+   "priority": 42,
+   "if": [
+    [
+     "monthly_g_spend",
+     "<=",
+     22222.22
+    ]
+   ],
+   "then": {
+    "denom": 20000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "V3",
+   "group": "V",
+   "priority": 43,
+   "if": [
+    [
+     "monthly_g_spend",
+     "<=",
+     55555.56
+    ]
+   ],
+   "then": {
+    "denom": 50000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "V4",
+   "group": "V",
+   "priority": 44,
+   "if": [
+    [
+     "monthly_g_spend",
+     "<=",
+     111111.11
+    ]
+   ],
+   "then": {
+    "denom": 100000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "V5",
+   "group": "V",
+   "priority": 45,
+   "if": [
+    [
+     "monthly_g_spend",
+     "<=",
+     222222.22
+    ]
+   ],
+   "then": {
+    "denom": 200000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "V6",
+   "group": "V",
+   "priority": 46,
+   "if": [],
+   "then": {
+    "denom": 500000
+   },
+   "source": "Mệnh giá nhỏ nhất bao mức chi tháng (dung sai 10%)"
+  },
+  {
+   "id": "E1",
+   "group": "E",
+   "priority": 50,
+   "if": [
+    [
+     "days_to_holiday",
+     "<=",
+     3
+    ]
+   ],
+   "then": {
+    "quota_multiplier": 1.5,
+    "event_note": "Trước ngày lễ: doanh thu Garena ngày lễ ~2 lần ngày thường"
+   },
+   "source": "EDA + lịch lễ (dữ liệu ngoài)"
+  }
+ ]
+}
