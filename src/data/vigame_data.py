@@ -87,7 +87,6 @@ def write(df: pd.DataFrame, logical_name: str, mode: str = "replace") -> None:
         import duckdb
         db_file = Path(CONFIG["duckdb_path"])
         db_file.parent.mkdir(parents=True, exist_ok=True)
-        da_co_bang = table_exists(logical_name)  # kiểm tra trước khi mở kết nối ghi (DuckDB không cho mở song song 2 cấu hình)
         with duckdb.connect(str(db_file), read_only=False) as conn:
             conn.register("_df", df)
             res = conn.execute(
