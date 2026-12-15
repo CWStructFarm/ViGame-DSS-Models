@@ -25,6 +25,7 @@ TABLES = {
     "funnel": "fact_campaign_funnel",
     "score": "fact_propensity_score",
     "plan": "fact_send_plan",
+    "feedback": "fact_campaign_feedback",
     "model_log": "fact_model_registry_log",
     "drift_log": "fact_drift_report",
     "src888": "src_888",
@@ -47,7 +48,6 @@ def _conn(read_only: bool = True):
 
 
 def table_exists(logical_name: str) -> bool:
-    """Kiem tra bang vat ly da ton tai trong kho du lieu hay chua."""
     table_name = TABLES.get(logical_name, logical_name)
     if CONFIG["backend"] == "duckdb":
         db_file = Path(CONFIG["duckdb_path"])
@@ -66,7 +66,6 @@ def table_exists(logical_name: str) -> bool:
 
 
 def query(sql_text: str, params=None) -> pd.DataFrame:
-    """Thuc thi truy van SELECT va tra ve DataFrame."""
     conn = _conn(read_only=True)
     try:
         if CONFIG["backend"] == "duckdb":
@@ -78,13 +77,11 @@ def query(sql_text: str, params=None) -> pd.DataFrame:
 
 
 def read(logical_name: str, columns: str = "*", where: str = "") -> pd.DataFrame:
-    """Doc du lieu theo ten bang logic."""
     clause = f" WHERE {where}" if where else ""
     return query(f"SELECT {columns} FROM {{{logical_name}}}{clause}")
 
 
 def write(df: pd.DataFrame, logical_name: str, mode: str = "replace") -> None:
-    """Ghi DataFrame vao kho du lieu (replace hoac append)."""
     table_name = TABLES.get(logical_name, logical_name)
     if CONFIG["backend"] == "duckdb":
         import duckdb
@@ -93,7 +90,12 @@ def write(df: pd.DataFrame, logical_name: str, mode: str = "replace") -> None:
         da_co_bang = table_exists(logical_name)  # kiểm tra trước khi mở kết nối ghi (DuckDB không cho mở song song 2 cấu hình)
         with duckdb.connect(str(db_file), read_only=False) as conn:
             conn.register("_df", df)
-            if mode == "replace" or not da_co_bang:
+            res = conn.execute(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
+                [table_name],
+            ).fetchone()
+            exists = bool(res and res[0] > 0)
+            if mode == "replace" or not exists:
                 conn.execute(f"CREATE OR REPLACE TABLE {table_name} AS SELECT * FROM _df")
             else:
                 conn.execute(f"INSERT INTO {table_name} BY NAME SELECT * FROM _df")
@@ -103,7 +105,6 @@ def write(df: pd.DataFrame, logical_name: str, mode: str = "replace") -> None:
 
 
 def load_parquet_or_table(parquet_name: str, fallback_table: str | None = None, where: str = "") -> pd.DataFrame:
-    """Uu tien doc tep Parquet snapshot; neu khong co thi tu dong truy van tu kho DWH."""
     p1 = Path(CONFIG["processed_dir"]) / parquet_name
     p2 = Path(parquet_name)
     if p1.exists():

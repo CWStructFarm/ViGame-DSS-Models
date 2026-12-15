@@ -1,7 +1,7 @@
 vigame-dss-models/
-├── config/                                   # Tầng cấu hình tham số & siêu dữ liệu quản trị (tách biệt khỏi code)
-│   ├── campaign_params.json                  # [NÂNG CẤP] Tham số chiến dịch: quota=300k, delta=0.6, trần khung giờ S1-S5, ngưỡng Uplift/Bandit/MBMS
-│   └── model_registry.json                   # [NÂNG CẤP] Sổ đăng ký vòng đời 6 nhóm mô hình, thuật toán, baseline & trạng thái sức khỏe tự động
+├── config/                                   # [MÔ-ĐUN 2 & 4] Danh mục siêu dữ liệu & Ràng buộc Phân hệ Tri thức
+│   ├── campaign_params.json                  # [v2.1] Tham số chiến dịch, knowledge_constraints (300k SMS, delta=0.6, 12% Control Holdout, S1-S5), routing_policy & garena_ob_version
+│   └── model_registry.json                   # [v2.1] Danh mục mô hình (Model Directory): định nghĩa biến, Versioning, quy tắc Model Routing (DCB vs 888) & trạng thái MBMS
 │
 ├── data/                                     # Tầng lưu trữ dữ liệu nguồn & đặc trưng (không đẩy lên Git)
 │   ├── raw/                                  # Dữ liệu thô gốc từ hệ thống viễn thông / Garena
@@ -15,53 +15,54 @@ vigame-dss-models/
 │       └── tu_dien_dac_trung.csv             # Tài liệu mô tả ý nghĩa nghiệp vụ & kiểu dữ liệu các cột đặc trưng
 │
 ├── out/                                      # Kho dữ liệu phân tích cục bộ, trọng số mô hình & kết quả xuất (không đẩy lên Git)
-│   ├── dwh.duckdb                            # [NÂNG CẤP] Kho DuckDB lưu cả bảng đầu vào lẫn 4 bảng đầu ra của mô hình (score, plan, model_log, drift_log)
+│   ├── dwh.duckdb                            # [v2.1] Kho DuckDB lưu bảng nguồn và các bảng đầu ra (score, plan, feedback, model_log, drift_log)
 │   ├── artifacts/                            # Lưu trữ phiên bản mô hình đã huấn luyện
-│   │   └── trained_models.pkl                # [NÂNG CẤP] Gói nhị phân chứa đủ 5 nhóm mô hình, bộ hiệu chuẩn OOF, danh sách features & run_id
+│   │   └── trained_models.pkl                # [v2.1] Gói nhị phân chứa đủ 5 nhóm mô hình, bộ hiệu chuẩn OOF, danh sách features, run_id & ob_version
 │   ├── xep_hang_trung.csv                    # Phương án xếp hạng dự phòng chỉ dùng M1 Propensity (tương thích ngược)
-│   └── xep_hang_trung_calibrated.csv         # [NÂNG CẤP] Phương án xếp hạng chính thức hợp nhất 5 mô hình qua EVEngine & tối ưu khung giờ
+│   └── xep_hang_trung_calibrated.csv         # [v2.1] Lịch gửi SMS chính thức (đã loại 12% Control Group & Sleeping Dogs, tối ưu theo EIV(i,m,t))
 │
-├── src/                                      # Thư viện lõi của phân hệ mô hình & quản trị MBMS
+├── src/                                      # Thư viện lõi của Phân hệ Quản trị Mô hình
 │   ├── __init__.py                           # Khởi tạo package Python src
 │   ├── data/                                 # Tầng giao tiếp dữ liệu & chuẩn hóa lược đồ (chống bảo trì khi đổi ETL)
-│   │   ├── data_contract.py                  # [MỚI] Hợp đồng lược đồ dữ liệu: tự nhận diện feature, ép kiểu an toàn & tự điền cột thiếu
-│   │   ├── vigame_data.py                    # [NÂNG CẤP] Bộ truy xuất đa nền tảng (DuckDB/MySQL/Parquet), kiểm tra bảng & ghi kết quả vào DWH
+│   │   ├── data_contract.py                  # [v2.1] Hợp đồng lược đồ dữ liệu: tự nhận diện feature, ép kiểu float32, chuẩn hóa cột routing_branch & is_control_group
+│   │   ├── vigame_data.py                    # [v2.1] Bộ truy xuất đa nền tảng (DuckDB/MySQL/Parquet), hỗ trợ bảng fact_campaign_feedback & ghi an toàn một kết nối
 │   │   └── synthetic_dwh.py                  # Bộ sinh dữ liệu phễu chiến dịch (Click -> QR -> Paid) theo quy luật nhân quả để kiểm thử
 │   │
-│   ├── models/                               # Kho Mô hình (Model Base - 5 nhóm thuật toán học máy & nhân quả)
-│   │   ├── hurdle_m1.py                      # [NÂNG CẤP] Two-Stage Hurdle: M1 Propensity (LightGBM + OOF Calibration) + Gamma Value & Feature Importance
-│   │   ├── ctr_sto.py                        # [NÂNG CẤP] Dự đoán CTR hiệu chuẩn + Fourier STO (24h/12h) + tìm cặp (template_code, send_slot) tối ưu
-│   │   ├── uplift.py                         # [NÂNG CẤP] Uplift Modeling: T-Learner, X-Learner, DR-Learner (Cross-Fitting) & phân khúc Sleeping Dogs
-│   │   ├── funnel_dropoff.py                 # [NÂNG CẤP] Dự đoán rời bỏ sau click (OOF Calibrated) -> cá nhân hóa tỷ lệ thanh toán r_pay(i)
-│   │   └── bandits.py                        # [NÂNG CẤP] Contextual Bandits: Disjoint LinUCB & Thompson Sampling + tính thưởng khám phá UCB
+│   ├── models/                               # [MÔ-ĐUN 1] Kho Mô hình (Model Base - 3 nhóm vai trò thuật toán)
+│   │   ├── hurdle_m1.py                      # Nhóm Nhân quả & Dự đoán: Two-Stage Hurdle (M1 Propensity OOF Calibrated + Gamma Value v_hat(x_i))
+│   │   ├── ctr_sto.py                        # Nhóm Nhân quả & Dự đoán: CTR Prediction hiệu chuẩn + Fourier STO (24h/12h) chọn (mẫu tin m*, khung giờ t*)
+│   │   ├── uplift.py                         # Nhóm Nhân quả & Dự đoán: Uplift Modeling (T-Learner, X-Learner, DR-Learner Cross-Fitting) & lọc Sleeping Dogs
+│   │   ├── funnel_dropoff.py                 # Nhóm Nhân quả & Dự đoán: Dự đoán rời bỏ sau click -> cá nhân hóa tỷ lệ hoàn tất thanh toán r_pay(i)
+│   │   └── bandits.py                        # Nhóm Học thích ứng: Contextual Multi-Armed Bandits (Disjoint LinUCB & Thompson Sampling)
 │   │
-│   ├── optimization/                         # Tầng suy luận hợp nhất & tối ưu hóa quyết định (Decision & Optimization)
-│   │   ├── ev_engine.py                      # [NÂNG CẤP] Động cơ EVEngine hợp nhất trực tiếp cả 5 nhóm mô hình thành điểm kinh tế EV(i, t, s)
-│   │   └── quota_solver.py                   # [NÂNG CẤP] Bộ giải phân bổ 300,000 SMS đa lượt có trần khung giờ & kiểm định toàn cục MILP Branch-and-Cut
+│   ├── optimization/                         # [MÔ-ĐUN 1 & 4] Tích hợp đầu ra mô hình & Tối ưu hóa quyết định
+│   │   ├── ev_engine.py                      # [v2.1] Động cơ Model Routing (DCB vs 888) & tính điểm ưu tiên kinh tế EIV(i,m,t) = tau_conv(x_i,m,t) * v_hat(x_i)
+│   │   └── quota_solver.py                   # [v2.1] Nhóm Tối ưu hóa Quyết định: Block-MILP Branch-and-Cut cho bộ ba (i, m, t) & Constrained Decay-Greedy
 │   │
-│   └── mbms/                                 # Phân hệ Quản trị Vòng đời Mô hình (Model Base Management System)
-│       ├── calibration.py                    # [NÂNG CẤP] Hiệu chuẩn xác suất Isotonic / Platt Scaling không rò rỉ (OOF), tính ECE, Decile Error & Brier
-│       ├── drift_monitor.py                  # [NÂNG CẤP] Giám sát trôi dạt đa chiều: Score PSI/KL, Covariate Feature Drift & Concept Drift (giảm AUC)
-│       ├── metrics.py                        # [NÂNG CẤP] Toàn bộ thước đo Bảng 9.1: AUC, PR-AUC, RIG, Lift@5%, AUUC, Qini, Sleeping Dog Rate, MRR, NDCG@3
-│       └── registry.py                       # [MỚI] Bộ quản trị vòng đời: đối chiếu baseline, cập nhật model_registry.json & xuất log lịch sử DWH
+│   └── mbms/                                 # [MÔ-ĐUN 3] Hệ Quản trị Kho Mô hình (Model Base Management System)
+│       ├── calibration.py                    # Hiệu chuẩn xác suất Isotonic / Platt Scaling không rò rỉ (OOF), tính ECE, Max Decile Error & Brier
+│       ├── drift_monitor.py                  # Giám sát trôi dạt đa chiều: Score PSI/KL, Covariate Feature Drift & Concept Drift (giảm AUC)
+│       ├── metrics.py                        # Toàn bộ thước đo Bảng 9.1: AUC, PR-AUC, RIG, Lift@5%, AUUC, Qini, Sleeping Dog Rate, MRR, NDCG@3
+│       └── registry.py                       # [v2.1] Quản trị vòng đời, đối chiếu baseline, tự động kích hoạt tái huấn luyện khi Drift hoặc Garena OB Update
 │
-├── pipelines/                                # Tầng kịch bản vận hành tuần tự từ đầu đến cuối (End-to-End Pipelines)
+├── pipelines/                                # [MÔ-ĐUN 4] Bộ Thực thi, Tích hợp & Điều phối Mô hình (Bước 0 -> Bước 5)
 │   ├── step0_build_dwh.py                    # Bước 0: Khởi tạo out/dwh.duckdb & nạp dữ liệu phễu mô phỏng (bỏ qua khi đã có DWH thật từ ETL)
 │   ├── step1_etl_real_funnel.py              # Bước 1: Khung chờ kết nối ETL dữ liệu log phễu thật từ MySQL vam (TEMP_ID <= 1284)
-│   ├── step2_train_models.py                 # [NÂNG CẤP] Bước 2: Huấn luyện đồng bộ 5 nhóm mô hình, xuất feature_importance.csv & ghi log Registry
-│   ├── step3_score_and_rank.py               # [NÂNG CẤP] Bước 3: Chấm điểm EVEngine, tối ưu quota, xuất CSV & ghi fact_propensity_score / fact_send_plan
-│   └── step4_evaluate_suite.py               # [NÂNG CẤP] Bước 4: Kiểm định Bảng 9.1, giám sát Drift đa chiều, cập nhật Registry & vẽ dashboard 4 biểu đồ
+│   ├── step2_train_models.py                 # [v2.1] Bước 2: Huấn luyện đồng bộ 5 nhóm mô hình, ghi nhận ob_version vào MBMS & xuất feature_importance.csv
+│   ├── step3_score_and_rank.py               # [v2.1] Bước 3: Chạy Model Routing, tính EIV(i,m,t), tách 12% Control Holdout, giải MILP/Greedy & ghi DWH
+│   ├── step4_evaluate_suite.py               # Bước 4: Kiểm định chỉ số Bảng 9.1, giám sát Drift đa chiều, cập nhật Registry & vẽ dashboard 4 biểu đồ
+│   └── step5_feedback_loop.py                # [MỚI - v2.1] Bước 5: Tiếp nhận Ground Truth thực tế, tính Uplift thật, cập nhật LinUCB & phản hồi về MBMS
 │
 ├── reports/                                  # Tầng báo cáo kiểm định, giám sát & trực quan hóa phục vụ báo cáo/slide
-│   ├── metrics_summary.csv                   # [NÂNG CẤP] Bảng tổng hợp chỉ số kiểm định toàn bộ 7 phần tử mô hình & tối ưu
-│   ├── feature_drift.csv                     # [MỚI] Bảng xếp hạng mức độ trôi dạt phân phối (PSI, KL) của từng đặc trưng đầu vào
-│   ├── feature_importance.csv                # [MỚI] Top 20 đặc trưng hành vi đóng góp lớn nhất vào xác suất mua Garena (M1)
-│   ├── mbms_audit.json                       # [MỚI] Báo cáo kiểm toán JSON chi tiết về trạng thái khỏe/cảnh báo/tái huấn luyện của từng mô hình
+│   ├── metrics_summary.csv                   # Bảng tổng hợp chỉ số kiểm định toàn bộ 7 phần tử mô hình & tối ưu
+│   ├── feature_drift.csv                     # Bảng xếp hạng mức độ trôi dạt phân phối (PSI, KL) của từng đặc trưng đầu vào
+│   ├── feature_importance.csv                # Top 20 đặc trưng hành vi đóng góp lớn nhất vào xác suất mua Garena (M1)
+│   ├── mbms_audit.json                       # Báo cáo kiểm toán JSON chi tiết về trạng thái khỏe/cảnh báo/tái huấn luyện của từng mô hình
 │   └── figures/                              # Thư mục lưu hình ảnh biểu đồ chất lượng cao
-│       └── dss_model_overview.png            # [NÂNG CẤP] Biểu đồ 4 ô: Cumulative Gain, Calibration Curve, DR-Learner Qini & MILP vs Greedy
+│       └── dss_model_overview.png            # Biểu đồ 4 ô: Cumulative Gain, Calibration Curve, DR-Learner Qini & MILP vs Greedy
 │
 ├── docs/                                     # Tài liệu đặc tả kiến trúc, từ điển dữ liệu & ghi chú bàn giao nhóm
-├── run_all.py                                # [NÂNG CẤP] Trình điều phối tổng hợp (hỗ trợ cờ --skip-dwh, --skip-train, --set-baseline)
-├── .gitignore                                # Loại trừ dữ liệu nặng (data/raw/, out/*.duckdb, out/*.pkl, __pycache__/) khỏi Git
-├── requirements.txt                          # Danh sách thư viện phụ thuộc (duckdb, pandas, pyarrow, numpy, scipy, scikit-learn, lightgbm, matplotlib)
-└── README.md                                 # Hướng dẫn cài đặt môi trường & các lệnh chạy vận hành hệ thống
+├── run_all.py                                # [v2.1] Trình điều phối tổng hợp (tự động kiểm tra OB Update/Drift, hỗ trợ --skip-dwh, --skip-train, --run-feedback)
+├── .gitignore                                # [v2.1] Loại trừ .venv/, data/raw/*, data/processed/*, out/*, reports/* nhưng giữ cấu trúc thư mục
+├── requirements.txt                          # Danh sách thư viện phụ thuộc (numpy, pandas, pyarrow, duckdb, scipy, scikit-learn, lightgbm, matplotlib, SQLAlchemy, pymysql)
+└── README.md                                 # [v2.1] Tài liệu hướng dẫn kiến trúc 4 mô-đun, cài đặt .venv trên Windows & vận hành hệ thống
