@@ -137,37 +137,42 @@ Khi triển khai hệ thống ETL và kho dữ liệu vật lý thật, chỉ c�
    * **Bảng DWH `fact_propensity_score`:** Nhánh định tuyến `routing_branch` (`DCB_ACTIVE` / `888_COLDSTART` / `GENERAL_COLDSTART`), xác suất mua M1, mệnh giá nạp kỳ vọng $\hat{v}(x_i)$, CTR tối ưu, tỷ lệ thanh toán cá nhân hóa $\hat{r}_{\text{pay}}(i)$, phân khúc Uplift CATE, tác động gia tăng chuyển đổi `tau_conv_best` và điểm ưu tiên kinh tế `eiv_best_vnd`.
    * **Bảng DWH `fact_send_plan` & Tệp `out/xep_hang_trung_calibrated.csv`:** Danh sách `300,000` lượt gửi tối ưu (`is_control_group = 0`) kèm `msisdn_hash`, `temp_id`, `khung_gio` (`S1–S5`), `ev` và lượt gửi `send_round` (`1–4`), cùng danh sách `12%` thuê bao đối chứng (`is_control_group = 1`) lưu trong DWH để đối soát Uplift thực tế.
    * **Tệp `out/xep_hang_trung.csv`:** Phương án xếp hạng dự phòng chỉ sử dụng mô hình M1 Propensity.
-   * **Bảng DWH `fact_model_registry_log` & `fact_drift_report`:** Nhật ký kiểm toán chỉ số Bảng 9.1, biến động PSI từng đặc trưng (`reports/feature_drift.csv`) và biểu đồ kiểm định (`reports/figures/dss_model_overview.png`).
-````[cite: 80, 81, 92, 94, 95, 96, 97, 98, 99, 100]
+   * **Bảng DWH `fact_model_registry_log` & `fact_drift_report`:** Nhật ký kiểm toán chỉ số Bảng 9.1 theo từng phiên bản `OB`, biến động PSI từng đặc trưng (`reports/feature_drift.csv`) và biểu đồ kiểm định (`reports/figures/dss_model_overview.png`).
+
 ---
 
-## 6. Phân hệ dữ liệu & phân hệ tri thức (Trọng)
+## 6. Phân hệ dữ liệu & phân hệ tri thức
 
-Các thư mục dưới đây dùng chung `src/data/vigame_data.py` và **chạy từ thư mục gốc kho**, cùng kho `out/dwh.duckdb`.
+Các thư mục dưới đây dùng chung `src/data/vigame_data.py`, **chạy từ thư mục gốc kho** và đọc/ghi cùng kho `out/dwh.duckdb`.
 
 | Thư mục | Tệp | Chức năng |
 | :--- | :--- | :--- |
 | `etl/` | `01_etl_dwh.py` | ETL DCB_REG → kho Kimball (7 fact × 8 dim) `out/dwh.duckdb` |
 | | `gom_888.py` | Nạp giao dịch nguồn 888 (FF, LQ) vào `src_888` |
-| | `dac_trung.py` | Bảng đặc trưng 3 mốc T0 (48 biến) → `data/processed/` (`--export`), so sánh có/không 888 (`--ablation`) |
+| | `dac_trung.py` | Bảng đặc trưng 3 mốc T0 (48 biến) → `data/processed/` (`--export`); so sánh có/không 888 (`--ablation`) |
 | | `mo_phong_chien_dich.py` | Sinh 5 chiến dịch **mô phỏng** (`campaign_key` 9001–9099) để chạy thử; `--xoa` để gỡ khi có dữ liệu thật |
 | `knowledge/` | `knowledge_base.json` | Cơ sở tri thức 30 luật IF–THEN (nhóm R, T, D, C, V, E) |
-| | `ap_luat_tap_ban.py` | **Bước 5:** áp luật lên xếp hạng của phân hệ mô hình → `fact_send_plan` (version 2), `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
-| `ui_export/` | `xuat_cho_giao_dien.py` | **Bước 6:** đóng gói kho thu gọn + view cho phân hệ giao diện → `out/GiaoDien/` |
-| `notebooks/` | `ChayMoHinh_DeXuat_TapBan.ipynb` | Notebook M1 + luật (phiên bản 1, đối chiếu) |
+| | `ap_luat_tap_ban.py` | **Bước 4a – áp luật:** lọc và hoàn thiện xếp hạng của Bước 3 → `fact_send_plan` (version 2), `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
+| `ui_export/` | `xuat_cho_giao_dien.py` | **Bước 4b – xuất giao diện:** kho thu gọn + view cho phân hệ giao diện → `out/GiaoDien/` |
+| `notebooks/` | `ChayMoHinh_DeXuat_TapBan.ipynb` | Notebook M1 + luật (phiên bản 1, để đối chiếu) |
 
-Thứ tự chạy đầy đủ (dữ liệu thô đặt ở `data/raw/`, không đẩy lên Git):
+Thứ tự chạy một vòng chiến dịch (dữ liệu thô đặt ở `data/raw/`, không đẩy lên Git):
 
 ```bash
 python etl/01_etl_dwh.py data/raw/<tệp DCB_REG>.csv.gz
 python etl/gom_888.py data/raw/<tệp GAME_BUNDLE>.csv.gz
 python etl/dac_trung.py --export
-python run_all.py --skip-dwh                         # Bước 2–4 của phân hệ mô hình (KHÔNG chạy Bước 0 trên kho thật)
-python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv
-python ui_export/xuat_cho_giao_dien.py
+python run_all.py --skip-dwh                                  # Bước 2–4 (KHÔNG chạy Bước 0 trên kho thật)
+python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv   # Bước 4a
+python ui_export/xuat_cho_giao_dien.py                        # Bước 4b
+# ... gửi tin, thu kết quả chiến dịch ...
+python run_all.py --skip-dwh --skip-train --run-feedback      # Bước 5: phản hồi Ground Truth
 ```
 
-> **Chưa khớp:** Bước 2–4 đang đọc `fact_campaign_funnel` theo lược đồ của `synthetic_dwh.py` (`clicked`, `paid`, `template_code`, `send_slot`, `sent_ts`, `amount_vnd`), còn kho thật dùng lược đồ thiết kế (`sms_sent_ts`, `first_click_ts`, `payment_success_ts`, `order_amount_vnd`). Cần thống nhất một lược đồ (hoặc thêm bước chuyển đổi trong `data_contract.py`) trước khi chạy `run_all.py` trên kho thật.
+`ap_luat_tap_ban.py` nhận `temp_id` dạng 1201–1209, `T01`–`T09` hoặc mã đầy đủ (`T01_FF_LEVELUP`); để trống thì luật C, T tự điền mẫu tin và khung giờ. Nhóm đối chứng 12% do Bước 3 tách ra không nằm trong `xep_hang_trung_calibrated.csv`, nên không bị luật đưa trở lại tập gửi.
 
-`ap_luat_tap_ban.py` nhận `temp_id` dạng 1201–1209, `T01`–`T09` hoặc mã đầy đủ (`T01_FF_LEVELUP`); để trống thì luật C, T tự điền mẫu tin và khung giờ.
-   * **Bảng DWH `fact_model_registry_log` & `fact_drift_report`:** Nhật ký kiểm toán chỉ số Bảng 9.1 theo từng phiên bản `OB`, biến động PSI từng đặc trưng (`reports/feature_drift.csv`) và biểu đồ kiểm định (`reports/figures/dss_model_overview.png`).
+**Điểm cần thống nhất giữa hai phân hệ:**
+
+* `fact_campaign_funnel`: Bước 2–5 đọc theo lược đồ của `synthetic_dwh.py` (`clicked`, `paid`, `template_code`, `send_slot`, `sent_ts`, `amount_vnd`), còn kho thật dùng lược đồ thiết kế (`sms_sent_ts`, `first_click_ts`, `payment_success_ts`, `order_amount_vnd`).
+* `fact_send_plan`: Bước 3 và Bước 4a cùng ghi đè bảng này với hai lược đồ khác nhau; sau Bước 4a, các dòng đối chứng của Bước 3 không còn trong bảng.
+* Ràng buộc gửi tin (quota, số lượt, δ, khung giờ) đang khai báo ở cả `config/campaign_params.json` (`knowledge_constraints`) và `knowledge/knowledge_base.json`.

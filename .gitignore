@@ -32,3 +32,6 @@ reports/*
 !reports/figures/
 reports/figures/*
 !reports/figures/.gitkeep
+
+# Đầu ra nén của phân hệ dữ liệu/tri thức (tập bắn, nhật ký)
+*.csv.gz
