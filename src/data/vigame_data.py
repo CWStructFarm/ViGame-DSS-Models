@@ -87,6 +87,7 @@ def write(df: pd.DataFrame, logical_name: str, mode: str = "replace") -> None:
         import duckdb
         db_file = Path(CONFIG["duckdb_path"])
         db_file.parent.mkdir(parents=True, exist_ok=True)
+        da_co_bang = table_exists(logical_name)  # kiểm tra trước khi mở kết nối ghi (DuckDB không cho mở song song 2 cấu hình)
         with duckdb.connect(str(db_file), read_only=False) as conn:
             conn.register("_df", df)
             res = conn.execute(
@@ -115,3 +116,49 @@ def load_parquet_or_table(parquet_name: str, fallback_table: str | None = None, 
     raise FileNotFoundError(
         f"Khong tim thay nguon du lieu '{parquet_name}' (tai {p1}) cung nhu bang DWH '{fallback_table}'."
     )
+
+# ---------------------------------------------------------------------------
+# Bổ sung cho phân hệ dữ liệu / tri thức (etl/, knowledge/, ui_export/) – chỉ thêm, không đổi hàm cũ
+# ---------------------------------------------------------------------------
+TABLES.setdefault("src888", "src_888")
+
+
+def exists(logical_name: str) -> bool:
+    return table_exists(logical_name)
+
+
+def count(logical_name: str) -> int:
+    return int(query(f"SELECT COUNT(*) AS n FROM {{{logical_name}}}").n[0]) if table_exists(logical_name) else 0
+
+
+def execute(sql_text: str, params=None) -> None:
+    """Chạy DELETE/UPDATE mà không tạo lại bảng (giữ nguyên lược đồ)."""
+    if CONFIG["backend"] == "duckdb":
+        import duckdb
+        with duckdb.connect(CONFIG["duckdb_path"]) as conn:
+            conn.execute(_sql(sql_text), params or [])
+    else:
+        from sqlalchemy import text
+        with _conn(read_only=False).begin() as conn:
+            conn.execute(text(_sql(sql_text)), params or {})
+
+
+def load_transactions() -> pd.DataFrame:
+    """Giao dịch DCB sạch, kèm thuộc tính ứng dụng và sản phẩm (đầu vào bảng đặc trưng)."""
+    tx = query("""
+        SELECT f.subscriber_key AS sk, f.txn_ts AS ts, f.amount_vnd AS amt,
+               a.app_group, a.is_garena, a.garena_game, a.app_name, p.item_type
+        FROM {txn} f JOIN {app} a USING (app_key) JOIN {product} p USING (product_key)""")
+    for c in ["app_group", "garena_game", "item_type", "app_name"]:
+        tx[c] = tx[c].astype("category")
+    return tx
+
+
+def subscriber_map() -> pd.DataFrame:
+    """msisdn_hash <-> subscriber_key."""
+    return read("subscriber", "subscriber_key, msisdn_hash")
+
+
+def inventory() -> pd.DataFrame:
+    """Danh sách bảng và số dòng – kiểm tra nhanh kho."""
+    return pd.DataFrame([(k, v, count(k)) for k, v in TABLES.items()], columns=["ten_logic", "bang", "so_dong"])
