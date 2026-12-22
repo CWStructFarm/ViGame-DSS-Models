@@ -151,6 +151,7 @@ Các thư mục dưới đây dùng chung `src/data/vigame_data.py`, **chạy t�
 | | `luoc_do.py` | Lược đồ hợp nhất cho bảng đầu ra + view `v_funnel_mo_hinh`; chạy riêng để nâng cấp kho cũ (chạy lại bao nhiêu lần cũng được) |
 | | `gom_888.py` | Nạp giao dịch nguồn 888 (FF, LQ) vào `src_888` |
 | | `dac_trung.py` | Bảng đặc trưng 3 mốc T0 (48 biến) → `data/processed/` (`--export`); so sánh có/không 888 (`--ablation`) |
+| | `kiem_dinh_888.py` | Kiểm định giá trị gia tăng của 17 biến 888 với M1: 5 hạt giống, bootstrap ghép cặp theo nhóm thuê bao (chỉ đọc `data/processed/`) |
 | | `mo_phong_chien_dich.py` | Sinh 5 chiến dịch **mô phỏng** (`campaign_key` 9001–9099) để chạy thử; `--xoa` để gỡ khi có dữ liệu thật |
 | `knowledge/` | `knowledge_base.json` | Cơ sở tri thức 30 luật IF–THEN (nhóm R, T, D, C, V, E) |
 | | `ap_luat_tap_ban.py` | **Bước 4a – áp luật:** đọc `fact_model_ranking` (hoặc file CSV), lọc và hoàn thiện → `fact_send_plan` cùng `version_key`, giữ dòng đối chứng; `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
