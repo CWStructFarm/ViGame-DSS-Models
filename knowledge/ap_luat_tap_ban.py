@@ -1,9 +1,15 @@
 """ap_luat_tap_ban.py – Phân hệ tri thức áp lên kết quả xếp hạng của phân hệ mô hình, rồi ghi tập bắn vào kho.
 
-    python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv [--quota 300000] [--start 2026-09-11]
+    python knowledge/ap_luat_tap_ban.py [--version N]                       # đọc bảng fact_model_ranking (bước 3)
+    python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv   # hoặc đọc file CSV
+        [--quota 300000] [--start 2026-09-11] [--version N]
 
-Đầu vào (Trung gửi): mỗi dòng là một phương án gửi đã có điểm
-    msisdn_hash HOẶC subscriber_key, temp_id, khung_gio (S1..S5), ev [, send_round]
+Đầu vào: mỗi dòng là một phương án gửi đã có điểm
+    msisdn_hash HOẶC subscriber_key, temp_id, khung_gio (S1..S5), ev hoặc eiv [, send_round]
+    [, routing_branch, is_control_group]
+    - đọc từ bảng: lấy version_key lớn nhất (hoặc --version); dòng is_control_group = 1 là nhóm đối chứng,
+      không áp luật, được chép sang fact_send_plan với send_round = 0, template_code = 'CONTROL';
+    - đọc từ CSV: version_key = --version (mặc định 2);
     - có cột send_round: dùng đúng phân bổ quota của mô hình;
     - không có: mỗi thuê bao lấy tối đa 4 phương án tốt nhất với temp_id khác nhau, cắt toàn cục theo quota
       bằng EV × 0,6^(lượt−1).
@@ -76,15 +82,35 @@ def rule_facts(subs, T, start):
     return F
 
 
+def doc_xep_hang(a):
+    """Trả về (bảng xếp hạng, version_key, nguồn)."""
+    if a.ranking:
+        return pd.read_csv(a.ranking), (a.version or 2), a.ranking
+    if not vd.count("ranking"):
+        sys.exit("Chưa có fact_model_ranking: chạy bước 3 (run_all.py --skip-dwh) hoặc truyền đường dẫn file CSV")
+    v = a.version or vd.query("SELECT MAX(version_key) AS v FROM {ranking}").v[0]
+    if pd.isna(v):
+        sys.exit("fact_model_ranking chưa có version_key: bước 3 cần ghi version_key (xem etl/luoc_do.py)")
+    v = int(v)
+    return vd.query("SELECT * FROM {ranking} WHERE version_key = ?", [v]), v, f"fact_model_ranking (version {v})"
+
+
 def main(a):
     t0 = time.time(); start = pd.Timestamp(a.start); T = start - pd.Timedelta(days=1)
-    R = pd.read_csv(a.ranking)
+    R, VER, nguon_vao = doc_xep_hang(a)
+    if "ev" not in R and "eiv" in R: R["ev"] = R["eiv"]
+    if "is_control_group" not in R: R["is_control_group"] = 0
+    if "routing_branch" not in R: R["routing_branch"] = None
     if "subscriber_key" not in R:
         R = R.merge(vd.subscriber_map(), on="msisdn_hash", how="left")
         miss = R.subscriber_key.isna().mean()
         print(f"Ghép msisdn_hash -> subscriber_key: không ghép được {miss:.1%} dòng")
         R = R.dropna(subset=["subscriber_key"])
     R["subscriber_key"] = R.subscriber_key.astype(int)
+    # Nhóm đối chứng (bước 3 tách theo control_group_ratio): không gửi, không áp luật, chỉ ghi lại để bước 5 đo uplift
+    ctrl = R.is_control_group.fillna(0).astype(int).eq(1)
+    DC = R[ctrl].drop_duplicates("subscriber_key"); R = R[~ctrl & ~R.subscriber_key.isin(DC.subscriber_key)]
+    nhanh = R.drop_duplicates("subscriber_key").set_index("subscriber_key").routing_branch
     R = R.replace({"temp_id": {"": np.nan}, "khung_gio": {"": np.nan}})
     if "temp_id" in R:   # step3 của phân hệ mô hình xuất temp_id 1201..1209 hoặc T01..T09 -> mã mẫu đầy đủ của KB
         full = {r["then"]["template"][:3]: r["then"]["template"] for r in KB["rules"] if "template" in r["then"]}
@@ -92,14 +118,17 @@ def main(a):
         R["temp_id"] = t.map(full).fillna(R.temp_id)
     for col in ["temp_id", "khung_gio"]:
         if col not in R: R[col] = np.nan
+    if "send_round" in R and R.send_round.isna().all():   # mô hình để trống lượt -> bước 4a tự chia lượt sau khi lọc
+        R = R.drop(columns="send_round")
     n_in = len(R); subs = R.subscriber_key.unique()
-    print(f"Xếp hạng của mô hình: {n_in:,} phương án · {len(subs):,} thuê bao")
+    print(f"Xếp hạng của mô hình ({nguon_vao}): {n_in:,} phương án · {len(subs):,} thuê bao · "
+          f"{len(DC):,} thuê bao đối chứng · version_key = {VER}")
 
     F = rule_facts(subs, T, start)
     out = [infer(f) for f in F[KEYS].to_dict("records")]
     K = pd.DataFrame([o[0] for o in out], index=F.index); K["trace"] = [",".join(o[1]) for o in out]
     blocked = K.eligible.eq(False) if "eligible" in K else pd.Series(False, index=K.index)
-    log = {"phuong_an_dau_vao": n_in, "thue_bao_dau_vao": len(subs), "thue_bao_bi_chan_R": int(blocked.sum())}
+    log = {"nguon": nguon_vao, "version_key": VER, "thue_bao_doi_chung": len(DC), "phuong_an_dau_vao": n_in, "thue_bao_dau_vao": len(subs), "thue_bao_bi_chan_R": int(blocked.sum())}
     if blocked.any(): log["ly_do_chan"] = K.loc[blocked, "block_reason"].value_counts().to_dict()
 
     # Phương án chỉ có EV từ M1 (chưa có mẫu tin / khung giờ từ mô hình CTR) -> luật C, T điền vào
@@ -158,22 +187,34 @@ def main(a):
                          "date_key": P.send_date.dt.strftime("%Y%m%d").astype(int).values,
                          "time_key": P.khung_gio.astype(str).str[:2].map(SLOTS).values,
                          "template_code": P.temp_id.values, "denomination_vnd": P.denomination_vnd.values,
-                         "campaign_key": None, "version_key": 2, "fired_rules": P.fired_rules.values,
-                         "source": P.nguon.values, "ev": P.ev.values})
+                         "campaign_key": None, "version_key": VER, "fired_rules": P.fired_rules.values,
+                         "source": P.nguon.values, "ev": P.ev.values,
+                         "routing_branch": nhanh.reindex(sk).values, "is_control_group": 0})
     log["tap_ban_so_tin"] = len(plan); log["tap_ban_so_thue_bao"] = int(plan.subscriber_key.nunique())
     log["so_tin_theo_luot"] = plan.send_round.value_counts().sort_index().to_dict()
-    vd.write(plan, "plan")
-    if vd.exists("version") and not len(vd.query("SELECT 1 FROM {version} WHERE version_key = 2")):
-        vd.write(pd.DataFrame([{"version_key": 2, "model_name": "M1 + CTR (EV) + luật", "model_version": "2.0",
+    gui = plan.copy()
+    if len(DC):   # dòng đối chứng: send_round 0, không mẫu tin, không giờ gửi
+        plan = pd.concat([plan, pd.DataFrame({
+            "subscriber_key": DC.subscriber_key.values, "send_round": 0, "date_key": int(start.strftime("%Y%m%d")),
+            "time_key": None, "template_code": "CONTROL", "denomination_vnd": np.nan, "campaign_key": None,
+            "version_key": VER, "fired_rules": "CONTROL", "source": "doi_chung", "ev": np.nan,
+            "routing_branch": DC.routing_branch.values, "is_control_group": 1})], ignore_index=True)
+    # Ghi theo phiên bản: xoá dòng cùng version_key rồi nối (giữ các phiên bản khác để so sánh)
+    if vd.exists("plan"):
+        vd.execute("DELETE FROM {plan} WHERE version_key = ?", [VER])
+    vd.write(plan, "plan", mode="append")
+    if vd.exists("version") and not len(vd.query("SELECT 1 FROM {version} WHERE version_key = ?", [VER])):
+        vd.write(pd.DataFrame([{"version_key": VER, "model_name": "Mô hình (bước 3) + luật", "model_version": None,
                                 "kb_version": KB["meta"]["version"], "train_T0": None, "score_T": T.date(),
-                                "note": "Tập bắn sau phân hệ tri thức"}]), "version", mode="append")
-    plan.to_csv("out/tap_ban_cuoi.csv.gz", index=False, compression="gzip")
+                                "note": f"Tập bắn sau phân hệ tri thức, nguồn: {nguon_vao}"}]), "version", mode="append")
+    gui.to_csv("out/tap_ban_cuoi.csv.gz", index=False, compression="gzip")
     json.dump(log, open("out/nhat_ky_ap_luat.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=int)
     print(json.dumps(log, ensure_ascii=False, indent=1, default=int)); print(f"({time.time()-t0:.0f} s)")
-    print("Đã ghi fact_send_plan (version_key = 2) · tap_ban_cuoi.csv.gz · nhat_ky_ap_luat.json")
+    print(f"Đã ghi fact_send_plan (version_key = {VER}, {len(DC):,} dòng đối chứng) · tap_ban_cuoi.csv.gz · nhat_ky_ap_luat.json")
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("ranking")
+    ap = argparse.ArgumentParser(); ap.add_argument("ranking", nargs="?")
+    ap.add_argument("--version", type=int, default=None)
     ap.add_argument("--quota", type=int, default=300_000); ap.add_argument("--start", default="2026-09-11")
     main(ap.parse_args())

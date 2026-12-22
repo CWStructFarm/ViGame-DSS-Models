@@ -201,6 +201,10 @@ CREATE TABLE fact_campaign_funnel (    -- accumulating snapshot: SMS → click �
   product_select_ts TIMESTAMP, payment_success_ts TIMESTAMP, order_amount_vnd DOUBLE, is_control_group BOOLEAN);
 """)
 
+# Lược đồ hợp nhất cho bảng đầu ra (mô hình + tri thức) và view phễu cho phân hệ mô hình
+from luoc_do import hop_nhat
+log["luoc_do"] = hop_nhat(con)
+
 summary = {k: con.execute(f"SELECT COUNT(*) FROM {k}").fetchone()[0] for k in
            ["dim_date", "dim_time_slot", "dim_app", "dim_product", "dim_subscriber", "dim_source",
             "fact_dcb_transaction", "fact_subscriber_month"]}

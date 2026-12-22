@@ -29,6 +29,8 @@ TABLES = {
     "model_log": "fact_model_registry_log",
     "drift_log": "fact_drift_report",
     "src888": "src_888",
+    "ranking": "fact_model_ranking",     # bước 3 ghi: phương án xếp hạng + nhóm đối chứng
+    "funnel_mh": "v_funnel_mo_hinh",     # view phễu theo FUNNEL_REQUIRED_COLS (etl/luoc_do.py)
 }
 
 

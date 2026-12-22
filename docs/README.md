@@ -143,36 +143,53 @@ Khi triển khai hệ thống ETL và kho dữ liệu vật lý thật, chỉ c�
 
 ## 6. Phân hệ dữ liệu & phân hệ tri thức
 
-Các thư mục dưới đây dùng chung `src/data/vigame_data.py`, **chạy từ thư mục gốc kho** và đọc/ghi cùng kho `out/dwh.duckdb`.
+Các thư mục dưới đây dùng chung `src/data/vigame_data.py`, **chạy từ thư mục gốc kho** và đọc/ghi cùng kho `out/dwh.duckdb` (đổi bằng biến `VIGAME_DB`).
 
 | Thư mục | Tệp | Chức năng |
 | :--- | :--- | :--- |
-| `etl/` | `01_etl_dwh.py` | ETL DCB_REG → kho Kimball (7 fact × 8 dim) `out/dwh.duckdb` |
+| `etl/` | `01_etl_dwh.py` | ETL DCB_REG → kho Kimball (7 fact × 8 dim) `out/dwh.duckdb`, cuối cùng gọi `luoc_do.hop_nhat()` |
+| | `luoc_do.py` | Lược đồ hợp nhất cho bảng đầu ra + view `v_funnel_mo_hinh`; chạy riêng để nâng cấp kho cũ (chạy lại bao nhiêu lần cũng được) |
 | | `gom_888.py` | Nạp giao dịch nguồn 888 (FF, LQ) vào `src_888` |
 | | `dac_trung.py` | Bảng đặc trưng 3 mốc T0 (48 biến) → `data/processed/` (`--export`); so sánh có/không 888 (`--ablation`) |
 | | `mo_phong_chien_dich.py` | Sinh 5 chiến dịch **mô phỏng** (`campaign_key` 9001–9099) để chạy thử; `--xoa` để gỡ khi có dữ liệu thật |
 | `knowledge/` | `knowledge_base.json` | Cơ sở tri thức 30 luật IF–THEN (nhóm R, T, D, C, V, E) |
-| | `ap_luat_tap_ban.py` | **Bước 4a – áp luật:** lọc và hoàn thiện xếp hạng của Bước 3 → `fact_send_plan` (version 2), `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
-| `ui_export/` | `xuat_cho_giao_dien.py` | **Bước 4b – xuất giao diện:** kho thu gọn + view cho phân hệ giao diện → `out/GiaoDien/` |
+| | `ap_luat_tap_ban.py` | **Bước 4a – áp luật:** đọc `fact_model_ranking` (hoặc file CSV), lọc và hoàn thiện → `fact_send_plan` cùng `version_key`, giữ dòng đối chứng; `out/tap_ban_cuoi.csv.gz`, `out/nhat_ky_ap_luat.json` |
+| `ui_export/` | `xuat_cho_giao_dien.py` | **Bước 4b – xuất giao diện:** phiên bản tập bắn mới nhất (`--version N` để chọn) → `out/GiaoDien/` |
 | `notebooks/` | `ChayMoHinh_DeXuat_TapBan.ipynb` | Notebook M1 + luật (phiên bản 1, để đối chiếu) |
+
+### Bảng đầu ra – mỗi bảng chỉ một phân hệ ghi
+
+| Bảng (tên logic) | Ai ghi | Một dòng là | Cách ghi |
+| :--- | :--- | :--- | :--- |
+| `dim_version` (`version`) | Bước 3 (một dòng mỗi lần chạy) | một lần chạy, kèm `run_id` | append |
+| `fact_propensity_score` (`score`) | Bước 3 | thuê bao × lần chạy; có `version_key`, `date_key`, `tier` | xoá theo `version_key` rồi append |
+| `fact_model_ranking` (`ranking`) | Bước 3 | phương án thuê bao × mẫu tin × khung giờ, kèm nhóm đối chứng (tỉ lệ `control_group_ratio` trong `config/campaign_params.json`) (`is_control_group = 1`); `send_round` nên để trống | xoá theo `version_key` rồi append |
+| `fact_send_plan` (`plan`) | Bước 4a | một tin sẽ gửi (thuê bao × lượt); đối chứng: `send_round = 0`, `template_code = 'CONTROL'` | xoá theo `version_key` rồi append |
+| `v_funnel_mo_hinh` (`funnel_mh`) | View của kho | `fact_campaign_funnel` đổi sang đúng `FUNNEL_REQUIRED_COLS` | — |
+
+```python
+vd.execute("DELETE FROM {score} WHERE version_key = ?", [vk])   # bỏ qua nếu bảng chưa có
+vd.write(score_df, "score", mode="append")                        # INSERT BY NAME
+```
 
 Thứ tự chạy một vòng chiến dịch (dữ liệu thô đặt ở `data/raw/`, không đẩy lên Git):
 
 ```bash
-python etl/01_etl_dwh.py data/raw/<tệp DCB_REG>.csv.gz
+python etl/01_etl_dwh.py data/raw/<tệp DCB_REG>.csv.gz       # kho cũ: chỉ cần python etl/luoc_do.py
 python etl/gom_888.py data/raw/<tệp GAME_BUNDLE>.csv.gz
 python etl/dac_trung.py --export
 python run_all.py --skip-dwh                                  # Bước 2–4 (KHÔNG chạy Bước 0 trên kho thật)
-python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv   # Bước 4a
+python knowledge/ap_luat_tap_ban.py                           # Bước 4a: đọc fact_model_ranking, version mới nhất
 python ui_export/xuat_cho_giao_dien.py                        # Bước 4b
-# ... gửi tin, thu kết quả chiến dịch ...
+# ... gửi tin, ETL nạp kết quả vào fact_campaign_funnel ...
 python run_all.py --skip-dwh --skip-train --run-feedback      # Bước 5: phản hồi Ground Truth
 ```
 
-`ap_luat_tap_ban.py` nhận `temp_id` dạng 1201–1209, `T01`–`T09` hoặc mã đầy đủ (`T01_FF_LEVELUP`); để trống thì luật C, T tự điền mẫu tin và khung giờ. Nhóm đối chứng 12% do Bước 3 tách ra không nằm trong `xep_hang_trung_calibrated.csv`, nên không bị luật đưa trở lại tập gửi.
+`ap_luat_tap_ban.py` vẫn nhận file CSV (`python knowledge/ap_luat_tap_ban.py out/xep_hang_trung_calibrated.csv --version 2`). `temp_id` dạng 1201–1209, `T01`–`T09` hay mã đầy đủ (`T01_FF_LEVELUP`) đều được; để trống thì luật C, T tự điền mẫu tin và khung giờ. Có `send_round` thì giữ cách chia lượt của mô hình; để trống thì bước 4a chia lượt sau khi lọc (không phí quota).
 
-**Điểm cần thống nhất giữa hai phân hệ:**
+**Phân hệ mô hình cần đổi để khớp lược đồ trên:**
 
-* `fact_campaign_funnel`: Bước 2–5 đọc theo lược đồ của `synthetic_dwh.py` (`clicked`, `paid`, `template_code`, `send_slot`, `sent_ts`, `amount_vnd`), còn kho thật dùng lược đồ thiết kế (`sms_sent_ts`, `first_click_ts`, `payment_success_ts`, `order_amount_vnd`).
-* `fact_send_plan`: Bước 3 và Bước 4a cùng ghi đè bảng này với hai lược đồ khác nhau; sau Bước 4a, các dòng đối chứng của Bước 3 không còn trong bảng.
+* Bước 2–5 đọc phễu qua `read("funnel_mh")` / `{funnel_mh}` thay cho `funnel` (đã kiểm tra: `validate_funnel_events` trả `is_valid=True`).
+* Bước 3 thêm `version_key`, `date_key` (và `tier` nếu muốn) vào bảng điểm; ghi xếp hạng vào `ranking` thay cho `plan`; thêm một dòng `dim_version`.
+* Bước 5 lọc `plan` theo `version_key` của chiến dịch và lấy `template_code.str[:3]` trước khi ghép với T01–T09.
 * Ràng buộc gửi tin (quota, số lượt, δ, khung giờ) đang khai báo ở cả `config/campaign_params.json` (`knowledge_constraints`) và `knowledge/knowledge_base.json`.

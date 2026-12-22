@@ -1,6 +1,6 @@
 """xuat_cho_giao_dien.py – Đóng gói dữ liệu cho phân hệ giao diện (dashboard + đề xuất tập bắn).
 
-    python ui_export/xuat_cho_giao_dien.py   # tạo thư mục out/GiaoDien/ để gửi người làm giao diện
+    python ui_export/xuat_cho_giao_dien.py [--version N]   # tạo thư mục out/GiaoDien/ (mặc định: phiên bản mới nhất) để gửi người làm giao diện
 
 Chạy từ thư mục gốc kho, sau knowledge/ap_luat_tap_ban.py (cần out/nhat_ky_ap_luat.json).
 
@@ -27,8 +27,28 @@ tables = {
     "fact_web_event": vd.read("web"), "fact_send_plan": vd.read("plan"), "fact_propensity_score": vd.read("score"),
     "thue_bao": vd.subscriber_map(),
 }
-for col, val in [("source", "mo_hinh"), ("ev", None)]:          # bản tập bắn từ notebook (version 1) thiếu 2 cột này
+for col, val in [("source", "mo_hinh"), ("ev", None), ("is_control_group", 0)]:   # bản cũ thiếu các cột này
     if col not in tables["fact_send_plan"]: tables["fact_send_plan"][col] = val
+
+# Chỉ lấy phiên bản tập bắn mới nhất (--version để chọn khác); tách nhóm đối chứng (không gửi tin)
+import argparse
+_ap = argparse.ArgumentParser(); _ap.add_argument("--version", type=int, default=None)
+_plan = tables["fact_send_plan"]
+VER = _ap.parse_args().version or int(_plan.version_key.max())
+_plan = _plan[_plan.version_key == VER]
+_dc = _plan.is_control_group.fillna(0).astype(int).eq(1)
+tables["doi_chung"] = _plan.loc[_dc, ["subscriber_key", "routing_branch"] if "routing_branch" in _plan else ["subscriber_key"]]
+tables["fact_send_plan"] = _plan[~_dc]
+# Điểm: cùng phiên bản nếu có, không thì phiên bản mới nhất có điểm; tính tầng nếu bước 3 chưa ghi
+_sc = tables["fact_propensity_score"]
+_v_sc = VER if (_sc.version_key == VER).any() else int(_sc.version_key.max())
+_sc = _sc[_sc.version_key == _v_sc].copy()
+if "tier" not in _sc or _sc.tier.isna().any():
+    _tier = pd.cut(_sc.p_buy_30d, [-1, 0.08, 0.2, 0.4, 1.01], right=False, labels=["D", "C", "B", "A"]).astype(str)
+    _sc["tier"] = _sc["tier"].fillna(_tier) if "tier" in _sc else _tier
+tables["fact_propensity_score"] = _sc
+print(f"Tập bắn version_key = {VER} ({len(tables['fact_send_plan']):,} tin, {int(_dc.sum()):,} đối chứng) · "
+      f"điểm version_key = {_v_sc}")
 
 # ---------- 2. Từ điển luật ----------
 def cond(r):
